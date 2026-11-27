@@ -1,0 +1,96 @@
+name: easychat
+
+# One shared backend image powers three services (api + 2 MCP servers),
+# differentiated by command — faster builds, one dependency set.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-easyrent}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # consumed by db/init/01-roles.sh on first boot
+      FLEET_OWNER_PASSWORD: ${FLEET_OWNER_PASSWORD:-fleet_owner_pw}
+      CATALOG_RO_PASSWORD: ${CATALOG_RO_PASSWORD:-catalog_ro_pw}
+      BOOKING_RW_PASSWORD: ${BOOKING_RW_PASSWORD:-booking_rw_pw}
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD:-app_rw_pw}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Roles + schemas + tables are created on first boot only (named volume).
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432" # exposed so host-side pytest integration tests can connect
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-easyrent}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  seed:
+    build:
+      context: ./backend
+    command: python -m db.seed
+    environment:
+      DATABASE_URL_FLEET_OWNER: postgresql://fleet_owner:${FLEET_OWNER_PASSWORD:-fleet_owner_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  mcp-fleet:
+    build:
+      context: ./backend
+    command: python -m mcp_fleet.server
+    environment:
+      DATABASE_URL_CATALOG: postgresql://catalog_ro:${CATALOG_RO_PASSWORD:-catalog_ro_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
+      MCP_FLEET_PORT: "8001"
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+
+  mcp-booking:
+    build:
+      context: ./backend
+    command: python -m mcp_booking.server
+    environment:
+      DATABASE_URL_BOOKING: postgresql://booking_rw:${BOOKING_RW_PASSWORD:-booking_rw_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
+      MCP_BOOKING_PORT: "8002"
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+
+  backend:
+    build:
+      context: ./backend
+    command: uvicorn api.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-8000}
+    environment:
+      DATABASE_URL_APP: postgresql://app_rw:${APP_RW_PASSWORD:-app_rw_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
+      MCP_FLEET_URL: ${MCP_FLEET_URL:-http://mcp-fleet:8001/mcp}
+      MCP_BOOKING_URL: ${MCP_BOOKING_URL:-http://mcp-booking:8002/mcp}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-2.5-flash}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+    ports:
+      - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
