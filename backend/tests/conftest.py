@@ -14,9 +14,10 @@ import os
 
 import pytest
 
-os.environ.setdefault("DATABASE_URL_APP", "postgresql://app_rw:app_rw_pw@localhost:5432/easyrent")
-os.environ.setdefault("DATABASE_URL_CATALOG", "postgresql://catalog_ro:catalog_ro_pw@localhost:5432/easyrent")
-os.environ.setdefault("DATABASE_URL_BOOKING", "postgresql://booking_rw:booking_rw_pw@localhost:5432/easyrent")
+_HOST = f"localhost:{os.getenv('POSTGRES_HOST_PORT', '5432')}"  # .env may map the stack to 5433
+os.environ.setdefault("DATABASE_URL_APP", f"postgresql://app_rw:app_rw_pw@{_HOST}/easyrent")
+os.environ.setdefault("DATABASE_URL_CATALOG", f"postgresql://catalog_ro:catalog_ro_pw@{_HOST}/easyrent")
+os.environ.setdefault("DATABASE_URL_BOOKING", f"postgresql://booking_rw:booking_rw_pw@{_HOST}/easyrent")
 os.environ.setdefault("OPENROUTER_API_KEY", "test-key")
 os.environ.setdefault("MCP_FLEET_URL", "http://localhost:8001/mcp")
 os.environ.setdefault("MCP_BOOKING_URL", "http://localhost:8002/mcp")

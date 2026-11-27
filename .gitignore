@@ -33,3 +33,6 @@ Thumbs.db
 
 # Docker local data
 pgdata/
+
+# local agent-tool settings
+.claude/

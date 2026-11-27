@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.agent import ChatAgent
 from api.config import Settings
-from api.llm import LLMProvider, OpenRouterProvider
+from api.llm import LLMProvider, OpenRouterProvider, UnconfiguredLLMProvider
 from api.mcp_gateway import MCPGateway
 from api.repository import ChatRepository
 from api.routers import chat, health, sessions
@@ -56,8 +56,12 @@ def create_app(
         app.state.settings = resolved
         app.state.repo = repo or ChatRepository(resolved.app_dsn)
         app.state.gateway = gateway or MCPGateway(resolved.mcp_fleet_url, resolved.mcp_booking_url)
-        app.state.llm = llm or OpenRouterProvider(
-            resolved.openrouter_api_key, resolved.openrouter_base_url, resolved.openrouter_model
+        app.state.llm = llm or (
+            OpenRouterProvider(
+                resolved.openrouter_api_key, resolved.openrouter_base_url, resolved.openrouter_model
+            )
+            if resolved.openrouter_api_key
+            else UnconfiguredLLMProvider()  # degrade gracefully; /health shows llm_configured=false
         )
         app.state.agent = ChatAgent(
             app.state.llm, app.state.gateway, load_system_prompt(), resolved.max_llm_rounds

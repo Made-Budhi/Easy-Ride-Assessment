@@ -98,7 +98,7 @@ async def test_chat_without_session_id_creates_new_session():
 
 
 async def test_reset_returns_fresh_session():
-    app = build_app(script=[LLMResponse(content="ok", tool_calls=[])])
+    app = build_app(script=[LLMResponse(content="ok", tool_calls=[]), LLMResponse(content="ok", tool_calls=[])])
     async with client_for(app) as client:
         first = (await client.post("/api/v1/chat", json={"message": "hello"})).json()
         reset = (await client.post(f"/api/v1/session/{first['session_id']}/reset")).json()
@@ -116,6 +116,7 @@ async def test_health_reports_dependencies():
     assert data["status"] == "ok"
     assert data["db"] is True
     assert data["mcp_fleet"] is True and data["mcp_booking"] is True
+    assert data["llm_configured"] is True  # build_app always injects a configured fake
     assert data["model"] == "test-model"
 
 

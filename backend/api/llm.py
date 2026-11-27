@@ -79,6 +79,28 @@ def parse_chat_completion(payload: dict[str, Any]) -> LLMResponse:
     )
 
 
+class UnconfiguredLLMProvider(LLMProvider):
+    """Stand-in used when OPENROUTER_API_KEY is missing.
+
+    Keeps the whole stack runnable (health, MCP tools, chat sessions) and
+    gives chat users a clear, actionable message instead of crashing the
+    service at startup. /health reports ``llm_configured: false``.
+    """
+
+    async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
+        return LLMResponse(
+            content=(
+                "⚠️ The AI engine isn't configured yet on this server "
+                "(OPENROUTER_API_KEY is missing).\n\n"
+                "Fix: create a key at https://openrouter.ai/settings/keys, put it in .env, "
+                "then restart the stack (`make up`). Everything else — fleet catalog, "
+                "bookings, chat sessions — is running fine."
+            ),
+            tool_calls=[],
+            finish_reason="unconfigured",
+        )
+
+
 class OpenRouterProvider(LLMProvider):
     def __init__(self, api_key: str, base_url: str, model: str, timeout_s: float = 30.0):
         if not api_key:

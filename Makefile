@@ -5,6 +5,9 @@ COMPOSE ?= docker compose
 PY ?= backend/.venv/Scripts/python.exe        # Windows venv layout (git bash)
 PY_UNIX ?= backend/.venv/bin/python            # POSIX venv layout
 
+# exported so backend tests find the dockerized Postgres on the right host port
+export POSTGRES_HOST_PORT ?= 5432
+
 .PHONY: help up down reset-db logs build seed test test-unit lint smoke app fmt
 
 help:
