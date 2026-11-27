@@ -27,5 +27,5 @@ async def health(request: Request) -> HealthResponse:
         mcp_fleet=mcp.get("fleet", False),
         mcp_booking=mcp.get("booking", False),
         llm_configured=llm_configured,
-        model=state.settings.openrouter_model,
+        model=state.settings.gemini_model,
     )

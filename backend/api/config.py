@@ -13,14 +13,25 @@ def _require(name: str) -> str:
     return value
 
 
+def _optional_int(name: str, default: str | None = None) -> int | None:
+    raw = os.getenv(name, default)
+    if raw is None or raw.strip() == "":
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
 @dataclass(frozen=True)
 class Settings:
     app_dsn: str
     mcp_fleet_url: str
     mcp_booking_url: str
-    openrouter_api_key: str
-    openrouter_base_url: str
-    openrouter_model: str
+    gemini_api_key: str
+    gemini_base_url: str
+    gemini_model: str
+    gemini_thinking_budget: int | None = 0  # 0 = no "thinking" (faster/cheaper); None = model default
     log_level: str = "INFO"
     history_limit: int = 20        # prior messages replayed to the LLM
     max_llm_rounds: int = 6        # hard cap on LLM round-trips per user turn
@@ -32,8 +43,11 @@ class Settings:
             app_dsn=_require("DATABASE_URL_APP"),
             mcp_fleet_url=os.getenv("MCP_FLEET_URL", "http://localhost:8001/mcp"),
             mcp_booking_url=os.getenv("MCP_BOOKING_URL", "http://localhost:8002/mcp"),
-            openrouter_api_key=os.getenv("OPENROUTER_API_KEY", ""),
-            openrouter_base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
-            openrouter_model=os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash"),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
+            gemini_base_url=os.getenv(
+                "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+            ),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            gemini_thinking_budget=_optional_int("GEMINI_THINKING_BUDGET", default="0"),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
         )

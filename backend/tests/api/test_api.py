@@ -28,9 +28,9 @@ def build_app(script=None, results=None, llm=None):
         app_dsn=os.environ["DATABASE_URL_APP"],
         mcp_fleet_url="http://fleet.invalid/mcp",
         mcp_booking_url="http://booking.invalid/mcp",
-        openrouter_api_key="test-key",
-        openrouter_base_url="http://llm.invalid",
-        openrouter_model="test-model",
+        gemini_api_key="test-key",
+        gemini_base_url="http://llm.invalid",
+        gemini_model="test-model",
     )
     llm = llm or FakeLLM(script or [])
     gateway = FakeGateway(results)

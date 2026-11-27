@@ -6,6 +6,7 @@ ChatRepository) so tests can wire fakes without monkeypatching module globals.
 Run (docker):  uvicorn api.main:app --host 0.0.0.0 --port 8000
 Run (local):   uvicorn api.main:app --env-file ../.env --reload --port 8000
                (override MCP_FLEET_URL / MCP_BOOKING_URL to localhost first)
+LLM:           Google Gemini API (free plan) via api/llm.py::GeminiProvider
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.agent import ChatAgent
 from api.config import Settings
-from api.llm import LLMProvider, OpenRouterProvider, UnconfiguredLLMProvider
+from api.llm import GeminiProvider, LLMProvider, UnconfiguredLLMProvider
 from api.mcp_gateway import MCPGateway
 from api.repository import ChatRepository
 from api.routers import chat, health, sessions
@@ -57,10 +58,13 @@ def create_app(
         app.state.repo = repo or ChatRepository(resolved.app_dsn)
         app.state.gateway = gateway or MCPGateway(resolved.mcp_fleet_url, resolved.mcp_booking_url)
         app.state.llm = llm or (
-            OpenRouterProvider(
-                resolved.openrouter_api_key, resolved.openrouter_base_url, resolved.openrouter_model
+            GeminiProvider(
+                resolved.gemini_api_key,
+                resolved.gemini_base_url,
+                resolved.gemini_model,
+                thinking_budget=resolved.gemini_thinking_budget,
             )
-            if resolved.openrouter_api_key
+            if resolved.gemini_api_key
             else UnconfiguredLLMProvider()  # degrade gracefully; /health shows llm_configured=false
         )
         app.state.agent = ChatAgent(

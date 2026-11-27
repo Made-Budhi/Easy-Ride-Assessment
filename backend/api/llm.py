@@ -1,9 +1,20 @@
 """LLM access behind a small interface (Dependency Inversion).
 
-The agent depends only on ``LLMProvider``; ``OpenRouterProvider`` implements it
-with OpenRouter's OpenAI-compatible chat-completions API (tool calling). A
-local Ollama server (also OpenAI-compatible) can be swapped in purely via env
-config — no agent changes.
+The agent depends only on ``LLMProvider``; ``GeminiProvider`` implements it with
+Google's **Gemini API** (``models/{model}:generateContent`` — the free plan works).
+A different provider can be swapped in without touching the agent loop.
+
+Wire-format notes (why this file is non-trivial):
+- The agent's *internal* message format is OpenAI-style (system / user / assistant
+  / tool with ``tool_calls``) — the de-facto lingua franca. ``GeminiProvider``
+  translates to Gemini's native schema: ``systemInstruction``, ``contents`` with
+  ``functionCall`` / ``functionResponse`` parts, ``tools[].functionDeclarations``.
+- Gemini matches tool results to calls **by name** (there are no call ids), so the
+  agent tags each tool message with ``name`` (see api/agent.py).
+- Tool parameter schemas must fit Gemini's restricted JSON-Schema subset: FastMCP
+  emits Pydantic optionals as ``{"anyOf": [X, {"type": "null"}]}`` and adds keys
+  like ``default``/``additionalProperties`` that Gemini rejects —
+  ``sanitize_gemini_schema`` maps everything onto the supported subset.
 """
 
 from __future__ import annotations
@@ -45,97 +56,245 @@ class LLMProvider(ABC):
         return None
 
 
-def parse_chat_completion(payload: dict[str, Any]) -> LLMResponse:
-    """Parse an OpenAI-compatible chat.completion payload (pure → unit-tested)."""
-    choices = payload.get("choices") or []
-    if not choices:
-        raise LLMError(f"unexpected LLM payload (no choices): {str(payload)[:300]}")
-    message = choices[0].get("message") or {}
-    calls: list[ToolCall] = []
-    for raw in message.get("tool_calls") or []:
-        fn = raw.get("function") or {}
-        args_raw = fn.get("arguments") or "{}"
-        try:
-            args = json.loads(args_raw) if isinstance(args_raw, str) else dict(args_raw)
-        except json.JSONDecodeError:
-            log.warning("tool call with unparsable arguments: %r", args_raw)
-            args = {}
-        calls.append(
-            ToolCall(
-                id=raw.get("id") or f"call_{len(calls)}",
-                name=fn.get("name") or "",
-                arguments=args if isinstance(args, dict) else {},
+# ------------------------------------------------------------- Gemini ---
+
+_SANITIZE_KEYS = {
+    "type",
+    "format",
+    "description",
+    "nullable",
+    "enum",
+    "items",
+    "properties",
+    "required",
+    "minimum",
+    "maximum",
+    "anyOf",
+    "propertyOrdering",
+}
+
+
+def sanitize_gemini_schema(node: Any) -> Any:
+    """Map a JSON-Schema/FastMCP parameter schema onto Gemini's Schema subset.
+
+    - ``{"anyOf": [X, {"type": "null"}]}`` (Pydantic optionals) → ``X`` plus
+      ``nullable: true`` — Gemini's type enum has no "null";
+    - keys outside Gemini's Schema (``default``, ``additionalProperties``, ``title``,
+      ``exclusiveMinimum``, …) are dropped instead of rejected with HTTP 400;
+    - ``properties`` / ``items`` / ``anyOf`` are sanitized recursively;
+    - empty ``properties`` objects are removed.
+    """
+    if not isinstance(node, dict):
+        return node
+    node = _unwrap_optional(node)
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key not in _SANITIZE_KEYS:
+            continue
+        if key == "properties":
+            props = {name: sanitize_gemini_schema(sub) for name, sub in (value or {}).items()}
+            if props:
+                out[key] = props
+        elif key == "items":
+            out[key] = sanitize_gemini_schema(value)
+        elif key == "anyOf" and isinstance(value, list):
+            out[key] = [sanitize_gemini_schema(branch) for branch in value]
+        else:
+            out[key] = value
+    return out
+
+
+def _unwrap_optional(node: dict[str, Any]) -> dict[str, Any]:
+    """Collapse ``anyOf: [X, null]`` into ``X`` with ``nullable: true``."""
+    any_of = node.get("anyOf")
+    if not (isinstance(any_of, list) and any_of):
+        return dict(node)
+    non_null = [b for b in any_of if not (isinstance(b, dict) and b.get("type") == "null")]
+    if len(non_null) != 1:
+        return dict(node)  # genuine union — keep as anyOf (supported by current Gemini)
+    merged = dict(non_null[0])
+    merged["nullable"] = True
+    if node.get("description") and not merged.get("description"):
+        merged["description"] = node["description"]
+    return merged
+
+
+def build_gemini_payload(
+    messages: list[dict],
+    tools: list[dict],
+    *,
+    thinking_budget: int | None = None,
+) -> dict[str, Any]:
+    """Translate the agent's internal OpenAI-style messages into Gemini's
+    ``generateContent`` request body (pure → unit-tested)."""
+    payload: dict[str, Any] = {
+        "contents": [],
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
+    }
+    if thinking_budget is not None:
+        payload["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking_budget}
+
+    system_chunks: list[str] = []
+    for message in messages:
+        role = message.get("role")
+        if role == "system":
+            if message.get("content"):
+                system_chunks.append(message["content"])
+        elif role == "user":
+            payload["contents"].append(
+                {"role": "user", "parts": [{"text": message.get("content") or ""}]}
             )
-        )
-    content = message.get("content")
-    if isinstance(content, list):  # some providers return content blocks
-        content = "".join(
-            block.get("text", "") for block in content if isinstance(block, dict)
-        )
+        elif role == "assistant":
+            parts: list[dict[str, Any]] = []
+            if message.get("content"):
+                parts.append({"text": message["content"]})
+            for call in message.get("tool_calls") or []:
+                function = call.get("function") or {}
+                raw_args = function.get("arguments")
+                if isinstance(raw_args, str):
+                    try:
+                        args = json.loads(raw_args or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                else:
+                    args = dict(raw_args or {})
+                parts.append({"functionCall": {"name": function.get("name") or "", "args": args}})
+            if parts:
+                payload["contents"].append({"role": "model", "parts": parts})
+        elif role == "tool":
+            raw = message.get("content")
+            if isinstance(raw, str):
+                try:
+                    response_obj: Any = json.loads(raw or "null")
+                except json.JSONDecodeError:
+                    response_obj = raw
+            else:
+                response_obj = raw
+            if not isinstance(response_obj, dict):
+                response_obj = {"result": response_obj}  # functionResponse must be an OBJECT
+            # Gemini has no tool-call ids — results are matched by function name
+            name = message.get("name") or message.get("tool_call_id") or "tool"
+            payload["contents"].append(
+                {
+                    "role": "user",
+                    "parts": [{"functionResponse": {"name": name, "response": response_obj}}],
+                }
+            )
+    if system_chunks:
+        payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_chunks)}]}
+
+    # Gemini prefers user/model alternation: merge consecutive same-role contents
+    merged: list[dict[str, Any]] = []
+    for content in payload["contents"]:
+        if merged and merged[-1]["role"] == content["role"]:
+            merged[-1]["parts"].extend(content["parts"])
+        else:
+            merged.append(content)
+    payload["contents"] = merged
+
+    if tools:
+        declarations = []
+        for tool in tools:
+            function = tool.get("function") or {}
+            declarations.append(
+                {
+                    "name": function.get("name") or "",
+                    "description": function.get("description") or "",
+                    "parameters": sanitize_gemini_schema(function.get("parameters") or {"type": "object"}),
+                }
+            )
+        payload["tools"] = [{"functionDeclarations": declarations}]
+    return payload
+
+
+def parse_gemini_response(payload: dict[str, Any]) -> LLMResponse:
+    """Parse a ``generateContent`` response (pure → unit-tested)."""
+    feedback = payload.get("promptFeedback") or {}
+    if feedback.get("blockReason"):
+        raise LLMError(f"prompt blocked by safety filters: {feedback['blockReason']}")
+    candidates = payload.get("candidates") or []
+    if not candidates:
+        raise LLMError(f"unexpected Gemini payload (no candidates): {str(payload)[:300]}")
+    candidate = candidates[0]
+    parts = (candidate.get("content") or {}).get("parts") or []
+    text_chunks: list[str] = []
+    calls: list[ToolCall] = []
+    for part in parts:
+        text = part.get("text")
+        if text:
+            text_chunks.append(text)
+        call = part.get("functionCall")
+        if call:
+            args = call.get("args")
+            calls.append(
+                ToolCall(
+                    id=f"call_{len(calls)}",
+                    name=call.get("name") or "",
+                    arguments=args if isinstance(args, dict) else {},
+                )
+            )
     return LLMResponse(
-        content=content if isinstance(content, str) else None,
+        content="".join(text_chunks) or None,
         tool_calls=calls,
-        finish_reason=choices[0].get("finish_reason"),
+        finish_reason=candidate.get("finishReason"),
     )
 
 
-class UnconfiguredLLMProvider(LLMProvider):
-    """Stand-in used when OPENROUTER_API_KEY is missing.
+class GeminiProvider(LLMProvider):
+    """Google Gemini API — the free plan is enough for this demo."""
 
-    Keeps the whole stack runnable (health, MCP tools, chat sessions) and
-    gives chat users a clear, actionable message instead of crashing the
-    service at startup. /health reports ``llm_configured: false``.
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        model: str,
+        timeout_s: float = 30.0,
+        thinking_budget: int | None = 0,
+    ):
+        if not api_key:
+            raise LLMError(
+                "GEMINI_API_KEY is not set — create a free key at "
+                "https://aistudio.google.com/apikey and put it in .env (see .env.example)"
+            )
+        self._model = model
+        self._thinking_budget = thinking_budget
+        self._client = httpx.AsyncClient(
+            base_url=base_url.rstrip("/"),
+            headers={"x-goog-api-key": api_key},
+            timeout=timeout_s,
+        )
+
+    async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
+        payload = build_gemini_payload(messages, tools, thinking_budget=self._thinking_budget)
+        try:
+            resp = await self._client.post(f"/models/{self._model}:generateContent", json=payload)
+        except httpx.HTTPError as exc:
+            raise LLMError(f"Gemini request failed: {exc}") from exc
+        if resp.status_code != 200:
+            raise LLMError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
+        return parse_gemini_response(resp.json())
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+
+class UnconfiguredLLMProvider(LLMProvider):
+    """Stand-in used when GEMINI_API_KEY is missing.
+
+    Keeps the whole stack runnable (health, MCP tools, chat sessions) and gives
+    chat users a clear, actionable message instead of crashing the service at
+    startup. /health reports ``llm_configured: false``.
     """
 
     async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
         return LLMResponse(
             content=(
                 "⚠️ The AI engine isn't configured yet on this server "
-                "(OPENROUTER_API_KEY is missing).\n\n"
-                "Fix: create a key at https://openrouter.ai/settings/keys, put it in .env, "
-                "then restart the stack (`make up`). Everything else — fleet catalog, "
-                "bookings, chat sessions — is running fine."
+                "(GEMINI_API_KEY is missing).\n\n"
+                "Fix: create a free key at https://aistudio.google.com/apikey, put it in "
+                ".env, then restart the stack (`make up`). Everything else — fleet "
+                "catalog, bookings, chat sessions — is running fine."
             ),
             tool_calls=[],
             finish_reason="unconfigured",
         )
-
-
-class OpenRouterProvider(LLMProvider):
-    def __init__(self, api_key: str, base_url: str, model: str, timeout_s: float = 30.0):
-        if not api_key:
-            raise LLMError(
-                "OPENROUTER_API_KEY is not set — create one at https://openrouter.ai/settings/keys "
-                "and put it in .env (see .env.example)"
-            )
-        self._model = model
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "HTTP-Referer": "https://github.com/easy-rent-bali/easychat",
-                "X-Title": "EasyChat — Easy Rent Bali",
-            },
-            timeout=timeout_s,
-        )
-
-    async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
-        payload: dict[str, Any] = {
-            "model": self._model,
-            "messages": messages,
-            "temperature": 0.3,
-            "max_tokens": 900,
-        }
-        if tools:
-            payload["tools"] = tools
-            payload["tool_choice"] = "auto"
-        try:
-            resp = await self._client.post("/chat/completions", json=payload)
-        except httpx.HTTPError as exc:
-            raise LLMError(f"LLM request failed: {exc}") from exc
-        if resp.status_code != 200:
-            raise LLMError(f"LLM HTTP {resp.status_code}: {resp.text[:300]}")
-        return parse_chat_completion(resp.json())
-
-    async def aclose(self) -> None:
-        await self._client.aclose()

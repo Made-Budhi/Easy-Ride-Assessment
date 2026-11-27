@@ -91,7 +91,10 @@ class MCPGateway:
                 self._tools_cached_at = now
         return self._tools
 
-    async def openai_tools(self) -> list[dict]:
+    async def tool_definitions(self) -> list[dict]:
+        """LLM-ready tool definitions (OpenAI-style `{"type": "function", …}` — the
+        internal lingua franca; providers translate to their wire format, e.g.
+        GeminiProvider maps these to `functionDeclarations`)."""
         return [
             {
                 "type": "function",

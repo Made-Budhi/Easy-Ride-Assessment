@@ -52,5 +52,5 @@ class HealthResponse(BaseModel):
     db: bool
     mcp_fleet: bool
     mcp_booking: bool
-    llm_configured: bool = Field(description="False when OPENROUTER_API_KEY is missing")
+    llm_configured: bool = Field(description="False when GEMINI_API_KEY is missing")
     model: str

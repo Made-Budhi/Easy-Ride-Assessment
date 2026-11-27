@@ -18,7 +18,7 @@ _HOST = f"localhost:{os.getenv('POSTGRES_HOST_PORT', '5432')}"  # .env may map t
 os.environ.setdefault("DATABASE_URL_APP", f"postgresql://app_rw:app_rw_pw@{_HOST}/easyrent")
 os.environ.setdefault("DATABASE_URL_CATALOG", f"postgresql://catalog_ro:catalog_ro_pw@{_HOST}/easyrent")
 os.environ.setdefault("DATABASE_URL_BOOKING", f"postgresql://booking_rw:booking_rw_pw@{_HOST}/easyrent")
-os.environ.setdefault("OPENROUTER_API_KEY", "test-key")
+os.environ.setdefault("GEMINI_API_KEY", "test-key")
 os.environ.setdefault("MCP_FLEET_URL", "http://localhost:8001/mcp")
 os.environ.setdefault("MCP_BOOKING_URL", "http://localhost:8002/mcp")
 

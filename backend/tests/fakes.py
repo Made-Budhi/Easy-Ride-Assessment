@@ -55,7 +55,7 @@ class FakeGateway:
             ),
         ]
 
-    async def openai_tools(self) -> list[dict]:
+    async def tool_definitions(self) -> list[dict]:
         return [
             {
                 "type": "function",

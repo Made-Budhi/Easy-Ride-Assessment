@@ -55,7 +55,7 @@ class ChatAgent:
 
         trace: list[dict[str, Any]] = []
         cards: list[dict[str, Any]] = []
-        tools = await self._gateway.openai_tools()
+        tools = await self._gateway.tool_definitions()
         reply: str | None = None
 
         for _ in range(self._max_rounds):
@@ -95,6 +95,9 @@ class ChatAgent:
                     {
                         "role": "tool",
                         "tool_call_id": call.id,
+                        # Gemini matches functionResponses BY NAME (no ids) — the
+                        # provider reads this field; OpenAI-style consumers ignore it
+                        "name": call.name,
                         "content": json.dumps(result.payload)[:MAX_TOOL_RESULT_CHARS],
                     }
                 )

@@ -78,9 +78,10 @@ services:
       DATABASE_URL_APP: postgresql://app_rw:${APP_RW_PASSWORD:-app_rw_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
       MCP_FLEET_URL: ${MCP_FLEET_URL:-http://mcp-fleet:8001/mcp}
       MCP_BOOKING_URL: ${MCP_BOOKING_URL:-http://mcp-booking:8002/mcp}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-2.5-flash}
-      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      GEMINI_THINKING_BUDGET: ${GEMINI_THINKING_BUDGET:-0}
     ports:
       - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
     depends_on:
