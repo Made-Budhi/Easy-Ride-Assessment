@@ -4,7 +4,7 @@ This doubles as the recording script for the submission video and as a manual te
 
 ## Setup (off-camera, ~2 min)
 
-1. `cp .env.example .env` → paste `OPENROUTER_API_KEY`, then `docker compose up -d --build`.
+1. `cp .env.example .env` → paste your free `GEMINI_API_KEY` (https://aistudio.google.com/apikey), then `docker compose up -d --build`.
 2. `curl http://localhost:8000/health` → expect `{"status":"ok", "db":true,
    "mcp_fleet":true, "mcp_booking":true, "llm_configured":true, ...}`.
 3. `make app` → open in **Expo Go** (scan the QR) or press `w` for web.

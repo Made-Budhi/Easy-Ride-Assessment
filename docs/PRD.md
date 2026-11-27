@@ -4,8 +4,8 @@
 | | |
 |---|---|
 | **Author** | System Analyst (AI-assisted) |
-| **Status** | Draft v1.0 — for candidate approval |
-| **Date** | 2026-11-27 |
+| **Status** | **v1.1** — implemented; LLM provider pivoted OpenRouter → **Google Gemini API (free plan)** |
+| **Date** | 2026-11-27 (v1.0) · 2026-11-28 (v1.1) |
 | **Assessment** | Easy Rent Bali Technical Assessment — **Option A (Track A): Chatbot Expo + MCP Integration** |
 | **Related docs** | `README.md`, `docs/MCP_GUIDE.md`, `docs/DEMO_SCRIPT.md`, `ai_session_logs/` (to be produced during build) |
 
@@ -15,14 +15,14 @@
 
 EasyChat is a mobile-first AI chatbot for **Easy Rent Bali**, a car rental company in Bali. Guests converse in natural language (English or Bahasa Indonesia) to **search available rental cars** and **book one** — including add-on extras — receiving an instant, itemized price quote and an anonymous booking confirmation code.
 
-The LLM (via **OpenRouter**) never touches the database directly. All data access flows through **two purpose-built MCP (Model Context Protocol) servers**:
+The LLM (**Google Gemini API**, free plan) never touches the database directly. All data access flows through **two purpose-built MCP (Model Context Protocol) servers**:
 
 - **MCP A — Fleet Catalog Server** (read-only): the LLM *queries* fleet, pricing, extras, and availability data from it.
 - **MCP B — Booking Server** (write): the LLM *modifies/persists* bookings (create, cancel, lookup) through it.
 
 This satisfies the assessment's core requirement — *"query data from MCP A and modify/persist data to/of MCP B"* — and produces a demonstrable **two-way MCP flow** (a read in the same conversation as a write) in a single chat.
 
-**Stack (candidate-fixed):** Expo (React Native) · Python FastAPI backend · FastMCP (both MCP servers built from scratch) · OpenRouter (LLM) · PostgreSQL · Docker Compose.
+**Stack (candidate-fixed):** Expo (React Native) · Python FastAPI backend · FastMCP (both MCP servers built from scratch) · Google Gemini API (LLM, free plan) · PostgreSQL · Docker Compose.
 
 **Time box:** the assessment estimates **2.5–3.5 hours**. This PRD enforces a strict MVP and pushes everything non-essential to explicit stretch goals (§12).
 
@@ -79,7 +79,7 @@ The Expo app **never** speaks MCP. It talks only to the FastAPI backend over HTT
 
 **Rationale** (recorded for the AI steering audit):
 - Mobile MCP client libraries are immature; running the MCP client server-side is the robust path within the time box.
-- Secrets (DB credentials, OpenRouter key) stay server-side.
+- Secrets (DB credentials, Gemini API key) stay server-side.
 - The two-way MCP flow is still fully demonstrated — and made *visible* in the chat UI via per-message tool-call chips (§7.2).
 
 ### 5.2 Component diagram
@@ -95,10 +95,10 @@ graph LR
         D["MCP B: Booking<br/>(FastMCP, write)"]
         E[(PostgreSQL<br/>schemas: fleet / booking / app)]
     end
-    F[OpenRouter API<br/>LLM with tool calling]
+    F["Gemini API<br/>LLM with tool calling (free plan)"]
 
     A -- "HTTPS REST" --> B
-    B -- "chat completions + tools" --> F
+    B -- "generateContent + functionDeclarations" --> F
     B -- "MCP Streamable HTTP" --> C
     B -- "MCP Streamable HTTP" --> D
     C -- "SELECT (role: catalog_ro)" --> E
@@ -112,7 +112,7 @@ graph LR
 sequenceDiagram
     participant U as Tourist (Expo)
     participant API as FastAPI
-    participant LLM as OpenRouter LLM
+    participant LLM as Gemini LLM
     participant A as MCP A (Fleet Catalog)
     participant B as MCP B (Booking)
 
@@ -144,7 +144,7 @@ sequenceDiagram
 | Tool discovery | FastAPI calls `list_tools()` on both servers at startup and caches; tool schemas come straight from FastMCP (Pydantic-validated). |
 | DB isolation | One PostgreSQL container, **three schemas, three least-privilege roles** (§8). Defense-in-depth: MCP A physically cannot write; MCP B cannot mutate fleet data. |
 | Availability truth | Derived from bookings: a car is available for `[pickup, return)` if no non-cancelled booking overlaps. MCP A reads `booking.bookings` read-only to compute this. Double-booking is impossible via a Postgres `EXCLUDE` constraint (§8.2). |
-| LLM access | OpenRouter's OpenAI-compatible endpoint with `tools`; model is an env var, default a tool-calling-capable, low-cost model (e.g. a Gemini/GPT/Llama flash-class model — final choice at build time; must support function calling). |
+| LLM access | **Google Gemini API** — `models/{model}:generateContent` with native function calling (free plan). The agent's *internal* message format stays OpenAI-style (the lingua franca); `GeminiProvider` translates to Gemini's schema: `systemInstruction`, `functionCall`/`functionResponse` parts, and a **schema sanitizer** (FastMCP's Pydantic optionals arrive as `anyOf` + a `null` type, which Gemini rejects → unwrapped to `nullable: true`; unsupported keys like `default`/`additionalProperties` are dropped). Gemini matches tool results **by name**, so the loop tags tool messages with the function name. `GEMINI_THINKING_BUDGET=0` keeps flash-class latency on the free tier. Model is an env var (`gemini-2.5-flash` default). |
 | Booking identity | Random confirmation code `ERB-XXXXXX` + the (opaque, random) chat `session_id` that created it. No name, email, or phone anywhere. |
 | Time zone | Bali is WITA (UTC+8). Rental dates are **local calendar dates** (`date`, not timestamps); stored as `DATE`. |
 
@@ -197,7 +197,7 @@ sequenceDiagram
 
 | Component | Requirement |
 |---|---|
-| Message list | User/assistant bubbles, auto-scroll, timestamps; `FlashList` for performance. |
+| Message list | User/assistant bubbles, auto-scroll, timestamps; (v1.1: plain `FlatList` — chat scale is small, fewer moving parts than FlashList). |
 | Typing indicator | Animated dots while the agent loop runs (this loop can take 2–6 s). |
 | **MCP tool chips** | Each assistant message that involved tools renders small chips, e.g. `🔍 fleet.search_available_cars · 210 ms` / `📝 booking.create_booking · 95 ms`. **This makes the two-way MCP flow visible in the demo** — a differentiator for the assessment. |
 | Car result cards | Horizontal carousel of cards: model, year, transmission, seats, daily rate, image placeholder (emoji/gradient — no asset pipeline needed), estimated total for the queried window. |
@@ -294,7 +294,7 @@ ALTER TABLE booking.bookings
 
 **Fleet (10 cars):** Honda Brio 1.5k/day… (rates in Rp thousands: Brio 150k, Ayla 140k, Avanza 200k, Xenia 200k, Ertiga 225k, Xpander 250k, Raize 275k, Innova Zenix 400k, Fortuner 700k, Hiace Prestel 1.200k) with a mix of auto/manual, 5/7/11 seats, home locations across Kuta Hub, Seminyak, Canggu, Ubud, Sanur.
 
-**Extras:** Driver (per_day, 150k) · Child seat (per_day, 50k) · Surfboard rack (per_day, 75k) · Airport (DPS) delivery (flat, 100k) · Full-to-full fuel prepay (flat, 200k).
+**Extras (v1.1: airport delivery removed — it was redundant with the per-location delivery fee and would double-bill):** Driver (per_day, 150k) · Child seat (per_day, 50k) · Surfboard rack (per_day, 75k) · Fuel prepay (flat, 200k). Delivery fees live on `fleet.locations` and are charged once by the quote engine.
 
 **Locations:** KUTA_HUB (fee 0), DPS_AIRPORT (100k), SEMINYAK (50k), CANGGU (50k), UBUD (75k), SANUR (50k).
 
@@ -321,9 +321,11 @@ Seeding is idempotent, runs at MCP/startup time or via `make seed`, and is docum
 
 | Env var | Used by | Example / note |
 |---|---|---|
-| `OPENROUTER_API_KEY` | backend | **Prerequisite — not yet created (§14 R1)** |
-| `OPENROUTER_MODEL` | backend | e.g. `google/gemini-2.5-flash` (must support tool calling) |
-| `OPENROUTER_BASE_URL` | backend | default `https://openrouter.ai/api/v1` (overridable for a local fallback like Ollama's OpenAI-compatible server) |
+| `GEMINI_API_KEY` | backend | **Prerequisite — free key from Google AI Studio: https://aistudio.google.com/apikey** |
+| `GEMINI_MODEL` | backend | default `gemini-2.5-flash` (native function calling, free tier); `gemini-2.5-flash-lite` if rate limits bite |
+| `GEMINI_BASE_URL` | backend | default `https://generativelanguage.googleapis.com/v1beta` |
+| `GEMINI_THINKING_BUDGET` | backend | `0` disables "thinking" (faster, cheaper); blank = model default |
+| `POSTGRES_HOST_PORT` | host / tests | host port for the dockerized Postgres (default 5432; set 5433 when a local Postgres owns 5432 — as on the build machine) |
 | `MCP_FLEET_URL` / `MCP_BOOKING_URL` | backend | `http://mcp-fleet:8001/mcp` / `http://mcp-booking:8002/mcp` |
 | `DATABASE_URL_CATALOG` / `DATABASE_URL_BOOKING` / `DATABASE_URL_APP` | MCP A / MCP B / backend | separate least-privilege roles (§8.1) |
 | `POSTGRES_*` | postgres container | name, user (superuser for init only), password |
@@ -358,7 +360,7 @@ CI is a non-goal (time box); tests are runnable via `make test`.
 | 0:00–0:15 | Monorepo scaffold, compose file, `.env.example` | AI agent does the boilerplate |
 | 0:15–0:45 | Schema + roles + seed; **MCP A** with 4 tools; smoke test | |
 | 0:45–1:10 | **MCP B** with 4 tools + exclusion constraint; concurrency test green | |
-| 1:10–1:50 | FastAPI: `/chat`, OpenRouter client, MCP client manager, system prompt, persistence | OpenRouter key must be live by here (R1) |
+| 1:10–1:50 | FastAPI: `/chat`, Gemini client, MCP client manager, system prompt, persistence | Gemini key must be live by here (R1) |
 | 1:50–2:20 | Expo chat UI: list, chips, car & booking cards | Runs on web first, then device |
 | 2:20–2:40 | Golden demo dialog green end-to-end | Fix agent-loop issues |
 | 2:40–3:00 | README (incl. MCP docs), demo video/QR, `ai_session_logs/` assembly | Assessment deliverables |
@@ -394,8 +396,8 @@ CI is a non-goal (time box); tests are runnable via `make test`.
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | **OpenRouter API key not yet set up** | Blocks all LLM work | Create key first (5 min), verify with a `curl` chat-completions call before coding; `OPENROUTER_BASE_URL` override allows a local Ollama fallback |
-| R2 | Chosen model's tool-calling is unreliable | Broken agent loop | Pick a model known for function calling; keep tool schemas strict (Pydantic); loop guard + graceful retry (§7.3) |
+| R1 | **Gemini API key not yet set up** | Blocks all LLM work | Free key from Google AI Studio (5 min), verify with a `curl` `generateContent` call before coding; the stack runs degraded without it (graceful `UnconfiguredLLMProvider`, `/health` shows `llm_configured:false`) |
+| R2 | Gemini schema restrictions vs FastMCP tool schemas (Pydantic `anyOf`/`null` optionals, unknown keys) | Tool declarations rejected with HTTP 400 | `sanitize_gemini_schema` in `GeminiProvider` (unit-tested); loop guard + graceful retry (§7.3) |
 | R3 | Phone can't reach local backend (LAN/permissions) | Demo blocked on device | Web mode fallback + tunnel option; VPS stretch removes the issue entirely |
 | R4 | FastMCP client/transport quirks (Streamable HTTP) | Lost time | Both MCP servers reachable via simple script smoke tests before wiring the agent; fallback to SSE transport if needed |
 | R5 | Date/timezone bugs | Wrong bookings | Dates only (`DATE`, Bali-local), validated server-side in MCP B, unit-tested |
@@ -407,7 +409,7 @@ CI is a non-goal (time box); tests are runnable via `make test`.
 ## 15. Open Questions
 
 1. **Brand assets:** do we have an Easy Rent Bali logo/color palette, or do we use a tasteful placeholder theme? (Default: placeholder gradient + 🚗 wordmark.)
-2. **Model choice:** final OpenRouter model — will be confirmed immediately after the key is created (R1/R2); PRD treats it as configuration, not design.
+2. **Model choice:** resolved in v1.1 — `gemini-2.5-flash` on the Gemini free plan, thinking budget 0; PRD treats the model as configuration, not design.
 3. **Demo format:** QR code *and* video, or video only? (Default: do both — cheap.)
 
 ---
@@ -417,7 +419,7 @@ CI is a non-goal (time box); tests are runnable via `make test`.
 - **FastMCP** — Python framework for building MCP servers & clients.
 - **Streamable HTTP** — MCP transport over HTTP (replaces the deprecated HTTP+SSE transport).
 - **Expo Go** — sandbox app to run Expo projects on a phone without builds.
-- **OpenRouter** — unified gateway to many LLM providers via one OpenAI-compatible API.
+- **Gemini API** — Google's LLM REST API (generativelanguage.googleapis.com; free tier). Function calling via `functionDeclarations` / `functionCall` / `functionResponse`.
 - **WITA** — Bali time (UTC+8). **DPS** — Ngurah Rai International Airport code.
 
 ## Appendix B — Proposed repository layout

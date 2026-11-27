@@ -5,15 +5,16 @@ The whole project was built with an AI coding agent (ZCode, model GLM) from the 
 risky output and how the candidate steered it**, as required by the assessment's AI-first
 policy. Raw session transcripts: see `ai_session_logs/README.md`.
 
-## 1. Missing OPENROUTER key crashed the whole backend
+## 1. Missing LLM API key crashed the whole backend
 **What happened:** the first `docker compose up` (before any API key existed) died at
-startup — the AI had made `OpenRouterProvider` raise `LLMError("OPENROUTER_API_KEY is not
-set")` inside the app lifespan, so with no key the API container crash-looped and even
-`/health` was unreachable.
+startup — the AI had made the LLM provider raise `LLMError("…API_KEY is not set")` inside
+the app lifespan, so with no key the API container crash-looped and even `/health` was
+unreachable.
 
 **Steering:** "the API should run degraded without a key, not die." The AI introduced
 `UnconfiguredLLMProvider` (chat replies with setup instructions) and `/health` now reports
-`llm_configured: false` while DB + both MCP servers stay fully usable. Evidence:
+`llm_configured: false` while DB + both MCP servers stay fully usable. This graceful mode
+ended up covering the provider pivot too (§7). Evidence:
 `backend/api/llm.py`, `backend/api/main.py`, `backend/api/routers/health.py`.
 
 ## 2. Host port collision with a local PostgreSQL service
@@ -70,7 +71,25 @@ are immature, and secrets (DB roles, LLM key) must stay server-side. To keep the
 two-way flow is demonstrable in the UI, and every call is persisted as an audit trace.
 Evidence: `backend/api/mcp_gateway.py`, `app/src/components/ToolChips.tsx`.
 
-## 7. Smaller steering notes
+## 7. Mid-build pivot: OpenRouter → Gemini API (free plan)
+**What happened:** after the OpenRouter integration was complete and tested (OpenAI-style
+`tools` / `tool_calls` / role-`tool` messages), the candidate pivoted the LLM to the
+**Gemini API free plan**.
+
+**Why the steering held up:** the DIP boundary (`LLMProvider`) meant the swap touched one
+file plus config — but Gemini's schema is genuinely different, and the AI mapped it
+properly rather than faking it:
+- system prompt → `systemInstruction`; calls arrive as `functionCall` parts; results go
+  back as `functionResponse` matched **by name** (Gemini has no call ids) — the agent now
+  tags tool messages with `name`;
+- FastMCP's Pydantic optionals (`int | None`) emit `{"anyOf": [X, {"type":"null"}]}` which
+  Gemini rejects → `sanitize_gemini_schema` unwraps optionals to `nullable: true` and
+  drops unsupported keys (`default`, `additionalProperties`, `title`) — unit-tested;
+- `GEMINI_THINKING_BUDGET=0` avoids 2.5-flash "thinking" latency on the free tier.
+Evidence: `backend/api/llm.py`, `backend/tests/unit/test_gemini_schema.py`,
+`docs/PRD.md` (v1.1).
+
+## 8. Smaller steering notes
 - **FlatList over FlashList**: the PRD suggested FlashList; for a small chat list the AI
   justified plain `FlatList` (fewer moving parts, no extra native dep) — accepted.
 - **Session lookups without PII**: "fully anonymous" was chosen over the guest+identity

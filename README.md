@@ -24,10 +24,10 @@ graph LR
         D["MCP B: Booking<br/>(FastMCP :8002, write)"]
         E[("PostgreSQL<br/>fleet / booking / app schemas")]
     end
-    F["OpenRouter<br/>(tool-calling LLM)"]
+    F["Gemini API<br/>(tool-calling LLM, free plan)"]
 
     A -- HTTPS --> B
-    B -- chat completions + tools --> F
+    B -- "generateContent + functionDeclarations" --> F
     B -- "MCP Streamable HTTP" --> C
     B -- "MCP Streamable HTTP" --> D
     C -- "SELECT (catalog_ro)" --> E
@@ -42,11 +42,12 @@ via MCP B). The mobile UI renders each MCP call as a small chip — `🔍 fleet.
 
 ## Quickstart
 
-**Prereqs:** Docker Desktop, Node 18+, and an [OpenRouter API key](https://openrouter.ai/settings/keys)
-(models with tool calling only — defaults to `google/gemini-2.5-flash`, changeable in `.env`).
+**Prereqs:** Docker Desktop, Node 18+, and a free **Gemini API key**
+([Google AI Studio](https://aistudio.google.com/apikey) — the free plan is enough;
+defaults to `gemini-2.5-flash`, changeable in `.env`).
 
 ```bash
-cp .env.example .env          # then put your OPENROUTER_API_KEY in it
+cp .env.example .env          # then put your GEMINI_API_KEY in it
 docker compose up -d --build  # postgres + seed + MCP A + MCP B + API
 cd app && npx expo start      # scan the QR with Expo Go (or press w for web)
 ```
@@ -77,7 +78,7 @@ cd app && npx expo start      # scan the QR with Expo Go (or press w for web)
 ```
 ├── app/                  # Expo (React Native, TypeScript) — the chat UI
 ├── backend/
-│   ├── api/              # FastAPI MCP host: agent loop, OpenRouter, sessions
+│   ├── api/              # FastAPI MCP host: agent loop, Gemini client, sessions
 │   │   └── prompts/      # versioned system prompt
 │   ├── mcp_fleet/        # MCP A — Fleet Catalog (read-only, 4 tools)
 │   ├── mcp_booking/      # MCP B — Booking (write, 4 tools, quote engine)
@@ -124,11 +125,12 @@ Design guarantees:
 
 ## Configuration
 
-All config lives in `.env` (see `.env.example`): `OPENROUTER_API_KEY` (required for chat),
-`OPENROUTER_MODEL` (must support tool calling), `OPENROUTER_BASE_URL` (swap in a local
-Ollama server without code changes), `POSTGRES_*`, `POSTGRES_HOST_PORT`,
-`MCP_FLEET_URL` / `MCP_BOOKING_URL`, and `EXPO_PUBLIC_API_URL` for the app
-(`http://10.0.2.2:8000` for the Android emulator, `http://<LAN-IP>:8000` for a phone).
+All config lives in `.env` (see `.env.example`): `GEMINI_API_KEY` (required for chat —
+free plan works), `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_THINKING_BUDGET`
+(`0` = fast/cheap), `POSTGRES_*`, `POSTGRES_HOST_PORT`, `MCP_FLEET_URL` / `MCP_BOOKING_URL`,
+and `EXPO_PUBLIC_API_URL` for the app (`http://10.0.2.2:8000` for the Android emulator,
+`http://<LAN-IP>:8000` for a phone). The LLM sits behind a tiny `LLMProvider` interface —
+swapping providers is one class, no agent changes.
 
 ## Testing
 
