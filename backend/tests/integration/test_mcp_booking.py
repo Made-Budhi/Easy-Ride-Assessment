@@ -11,8 +11,8 @@ pytestmark = pytest.mark.integration
 
 BOOK_ARGS = {
     "car_id": "mitsubishi-xpander-2023",
-    "pickup_date": "2026-12-20",
-    "return_date": "2026-12-24",
+    "pickup_date": "2027-06-01",
+    "return_date": "2027-06-05",
     "pickup_location_code": "KUTA_HUB",
     "extra_ids": ["driver"],
     "session_id": str(TEST_SESSION),
@@ -68,7 +68,7 @@ async def test_touching_windows_do_not_conflict():
         second = tool_data(
             await client.call_tool(
                 "create_booking",
-                {**BOOK_ARGS, "pickup_date": "2026-12-24", "return_date": "2026-12-28", "extra_ids": []},
+                {**BOOK_ARGS, "pickup_date": "2027-06-05", "return_date": "2027-06-09", "extra_ids": []},
             )
         )
     assert "error" not in second
@@ -84,7 +84,7 @@ async def test_unknown_references_are_structured_errors():
         bad_extra = tool_data(await client.call_tool("create_booking", {**BOOK_ARGS, "extra_ids": ["jetpack"]}))
         bad_dates = tool_data(
             await client.call_tool(
-                "create_booking", {**BOOK_ARGS, "pickup_date": "2026-12-24", "return_date": "2026-12-20"}
+                "create_booking", {**BOOK_ARGS, "pickup_date": "2027-06-05", "return_date": "2027-06-01"}
             )
         )
     assert bad_car["error"]["type"] == "car_not_found"

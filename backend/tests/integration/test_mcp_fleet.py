@@ -10,7 +10,9 @@ from tests.integration.conftest import TEST_SESSION, tool_data
 
 pytestmark = pytest.mark.integration
 
-FIND = {"pickup_date": "2026-12-20", "return_date": "2026-12-24"}
+# A window reserved for tests — far from any demo booking, so stray data in the
+# shared dev database can never change these expectations.
+FIND = {"pickup_date": "2027-06-01", "return_date": "2027-06-05"}
 
 
 async def test_search_returns_seeded_cars():
@@ -25,8 +27,8 @@ async def test_search_returns_seeded_cars():
 async def test_search_excludes_car_with_overlapping_booking():
     booking = await booking_repo.create_booking(
         car_id="mitsubishi-xpander-2023",
-        pickup_date_str="2026-12-20",
-        return_date_str="2026-12-24",
+        pickup_date_str="2027-06-01",
+        return_date_str="2027-06-05",
         pickup_location_code="KUTA_HUB",
         extra_ids=[],
         session_id=TEST_SESSION,
