@@ -67,7 +67,7 @@ option, and early drafts leaned toward it for novelty.
 
 **Steering:** the candidate chose **FastAPI as the MCP host** — mobile MCP client libraries
 are immature, and secrets (DB roles, LLM key) must stay server-side. To keep the MCP work
-*visible*, the AI renders per-message MCP tool chips (`🔍 fleet.… / 📝 booking.…`) so the
+*visible*, the AI renders per-message MCP tool chips (`fleet.…` / `booking.…` with duration) so the
 two-way flow is demonstrable in the UI, and every call is persisted as an audit trace.
 Evidence: `backend/api/mcp_gateway.py`, `app/src/components/ToolChips.tsx`.
 
@@ -89,7 +89,25 @@ properly rather than faking it:
 Evidence: `backend/api/llm.py`, `backend/tests/unit/test_gemini_schema.py`,
 `docs/PRD.md` (v1.1).
 
-## 8. Smaller steering notes
+## 8. Live E2E against the real Gemini API (v1.1 follow-up)
+When the key was attached, three free-tier realities surfaced — each steered:
+1. **`gemini-2.5-flash` is sunset for new keys** (HTTP 404 "no longer available to new
+   users"). The AI switched the default to the **`gemini-flash-latest` alias**, which
+   survives future per-version sunsets.
+2. **Free-plan congestion** returns 503 "high demand" and silent transport hangs. The AI
+   added retries on the primary model, then **failover to `gemini-flash-lite-latest`**
+   (a separate capacity pool, called without `thinkingConfig` — lite models reject it,
+   verified live), plus a shorter per-attempt timeout so failover starts fast.
+3. **`thoughtSignature`**: first the AI echoed it *inside* the `functionCall` object →
+   HTTP 400 "unknown name"; moving it to the **part level (sibling of functionCall)**
+   fixed multi-round tool conversations. It also learned the first round can succeed and
+   the second fail, so the agent now returns partial results (trace + cards) instead of
+   discarding them.
+End-to-end proof: the golden dialog (search → quote → book → cancel) ran live through the
+UI; booking `ERB-V4XK5N` persisted (`confirmed`, DPS airport, Rp 900.000) and a later
+cancel persisted (`cancelled`).
+
+## 9. Smaller steering notes
 - **FlatList over FlashList**: the PRD suggested FlashList; for a small chat list the AI
   justified plain `FlatList` (fewer moving parts, no extra native dep) — accepted.
 - **Session lookups without PII**: "fully anonymous" was chosen over the guest+identity

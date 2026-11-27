@@ -37,8 +37,8 @@ graph LR
 
 **The two-way MCP flow** (the assessment's core requirement): one conversation performs
 `fleet__search_available_cars` (query MCP A) and then `booking__create_booking` (persist
-via MCP B). The mobile UI renders each MCP call as a small chip — `🔍 fleet.search_available_cars · 210ms` /
-`📝 booking.create_booking · 95ms` — so the flow is visible in the demo, not just in logs.
+via MCP B). The mobile UI renders each MCP call as a small status chip — `fleet.search_available_cars · 66 ms` /
+`booking.create_booking · 66 ms` — so the flow is visible in the demo, not just in logs.
 
 ## Quickstart
 

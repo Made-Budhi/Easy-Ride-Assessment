@@ -144,7 +144,7 @@ sequenceDiagram
 | Tool discovery | FastAPI calls `list_tools()` on both servers at startup and caches; tool schemas come straight from FastMCP (Pydantic-validated). |
 | DB isolation | One PostgreSQL container, **three schemas, three least-privilege roles** (§8). Defense-in-depth: MCP A physically cannot write; MCP B cannot mutate fleet data. |
 | Availability truth | Derived from bookings: a car is available for `[pickup, return)` if no non-cancelled booking overlaps. MCP A reads `booking.bookings` read-only to compute this. Double-booking is impossible via a Postgres `EXCLUDE` constraint (§8.2). |
-| LLM access | **Google Gemini API** — `models/{model}:generateContent` with native function calling (free plan). The agent's *internal* message format stays OpenAI-style (the lingua franca); `GeminiProvider` translates to Gemini's schema: `systemInstruction`, `functionCall`/`functionResponse` parts, and a **schema sanitizer** (FastMCP's Pydantic optionals arrive as `anyOf` + a `null` type, which Gemini rejects → unwrapped to `nullable: true`; unsupported keys like `default`/`additionalProperties` are dropped). Gemini matches tool results **by name**, so the loop tags tool messages with the function name. `GEMINI_THINKING_BUDGET=0` keeps flash-class latency on the free tier. Model is an env var (`gemini-2.5-flash` default). |
+| LLM access | **Google Gemini API** — `models/{model}:generateContent` with native function calling (free plan). The agent's *internal* message format stays OpenAI-style (the lingua franca); `GeminiProvider` translates to Gemini's schema: `systemInstruction`, `functionCall`/`functionResponse` parts, and a **schema sanitizer** (FastMCP's Pydantic optionals arrive as `anyOf` + a `null` type, which Gemini rejects → unwrapped to `nullable: true`; unsupported keys like `default`/`additionalProperties` are dropped). Gemini matches tool results **by name**, so the loop tags tool messages with the function name. `GEMINI_THINKING_BUDGET=0` keeps flash-class latency on the free tier. Model is an env var, default **`gemini-flash-latest`** — the alias (concrete versions get sunset for new keys; 2.5-flash did in Nov 2026). Free-plan congestion (429/503/transport hangs) is retried on the primary, then **failed over to the lite alias** (without thinkingConfig — lite models reject it) before the turn fails. |
 | Booking identity | Random confirmation code `ERB-XXXXXX` + the (opaque, random) chat `session_id` that created it. No name, email, or phone anywhere. |
 | Time zone | Bali is WITA (UTC+8). Rental dates are **local calendar dates** (`date`, not timestamps); stored as `DATE`. |
 
@@ -199,8 +199,8 @@ sequenceDiagram
 |---|---|
 | Message list | User/assistant bubbles, auto-scroll, timestamps; (v1.1: plain `FlatList` — chat scale is small, fewer moving parts than FlashList). |
 | Typing indicator | Animated dots while the agent loop runs (this loop can take 2–6 s). |
-| **MCP tool chips** | Each assistant message that involved tools renders small chips, e.g. `🔍 fleet.search_available_cars · 210 ms` / `📝 booking.create_booking · 95 ms`. **This makes the two-way MCP flow visible in the demo** — a differentiator for the assessment. |
-| Car result cards | Horizontal carousel of cards: model, year, transmission, seats, daily rate, image placeholder (emoji/gradient — no asset pipeline needed), estimated total for the queried window. |
+| **MCP tool chips** | Each assistant message that involved tools renders small status chips, e.g. `fleet.search_available_cars · 66 ms` / `booking.create_booking · 66 ms` (green dot = ok, red + `failed` on error). **This makes the two-way MCP flow visible in the demo** — a differentiator for the assessment. (v1.1: text chips, no icons.) |
+| Car result cards | Horizontal carousel of cards: monogram tile (initials — no image assets), model, year, transmission, seats, daily rate, estimated total for the queried window. |
 | Booking confirmation card | Prominent card: **code** (large, monospace, easy to screenshot), car, dates, pickup location, extras, itemized quote, total in IDR. Buttons: "Save to gallery" (stretch) / copy code. |
 | Quick-start suggestions | Cold-start chips: *“Find a car for Dec 20–23” · “7-seater with driver” · “Cancel a booking” · “How much is airport delivery?”* |
 | Error / offline states | Friendly retry affordance when backend unreachable; empty state if seed data missing. |
@@ -322,7 +322,7 @@ Seeding is idempotent, runs at MCP/startup time or via `make seed`, and is docum
 | Env var | Used by | Example / note |
 |---|---|---|
 | `GEMINI_API_KEY` | backend | **Prerequisite — free key from Google AI Studio: https://aistudio.google.com/apikey** |
-| `GEMINI_MODEL` | backend | default `gemini-2.5-flash` (native function calling, free tier); `gemini-2.5-flash-lite` if rate limits bite |
+| `GEMINI_MODEL` | backend | default `gemini-flash-latest` (alias — immune to per-version sunsets; native function calling, free tier) |
 | `GEMINI_BASE_URL` | backend | default `https://generativelanguage.googleapis.com/v1beta` |
 | `GEMINI_THINKING_BUDGET` | backend | `0` disables "thinking" (faster, cheaper); blank = model default |
 | `POSTGRES_HOST_PORT` | host / tests | host port for the dockerized Postgres (default 5432; set 5433 when a local Postgres owns 5432 — as on the build machine) |
