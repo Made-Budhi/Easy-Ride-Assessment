@@ -35,7 +35,7 @@ class Settings:
     log_level: str = "INFO"
     history_limit: int = 20        # prior messages replayed to the LLM
     max_llm_rounds: int = 6        # hard cap on LLM round-trips per user turn
-    turn_timeout_s: float = 45.0   # hard cap on a whole agent turn
+    turn_timeout_s: float = 90.0   # hard cap on a whole agent turn (free-tier retries + failover)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -47,7 +47,7 @@ class Settings:
             gemini_base_url=os.getenv(
                 "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
             ),
-            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
             gemini_thinking_budget=_optional_int("GEMINI_THINKING_BUDGET", default="0"),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
         )

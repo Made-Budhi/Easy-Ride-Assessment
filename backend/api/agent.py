@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from api.llm import LLMProvider
+from api.llm import LLMError, LLMProvider
 from api.mcp_gateway import MCPGateway
 
 log = logging.getLogger("api.agent")
@@ -59,7 +59,19 @@ class ChatAgent:
         reply: str | None = None
 
         for _ in range(self._max_rounds):
-            response = await self._llm.complete(messages, tools)
+            try:
+                response = await self._llm.complete(messages, tools)
+            except LLMError as exc:
+                if trace or cards:
+                    # work already done this turn (e.g. the fleet search) — return it
+                    # with the trace instead of discarding the user-visible evidence
+                    log.warning("LLM failed mid-turn (%s); returning partial result", exc)
+                    reply = (
+                        "I gathered some results but lost the connection while finishing "
+                        "up — please try that last step again."
+                    )
+                    break
+                raise
 
             if not response.tool_calls:
                 reply = (response.content or "").strip()
@@ -73,7 +85,12 @@ class ChatAgent:
                         {
                             "id": call.id,
                             "type": "function",
-                            "function": {"name": call.name, "arguments": json.dumps(call.arguments)},
+                            "function": {
+                                "name": call.name,
+                                "arguments": json.dumps(call.arguments),
+                                # Gemini 3: signature is echoed at the part level by the provider
+                                "thought_signature": call.thought_signature,
+                            },
                         }
                         for call in response.tool_calls
                     ],

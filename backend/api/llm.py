@@ -19,6 +19,7 @@ Wire-format notes (why this file is non-trivial):
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from abc import ABC, abstractmethod
@@ -39,6 +40,7 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any]
+    thought_signature: str | None = None  # Gemini 3: required on replay, at PART level
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,14 @@ def build_gemini_payload(
                         args = {}
                 else:
                     args = dict(raw_args or {})
-                parts.append({"functionCall": {"name": function.get("name") or "", "args": args}})
+                # Gemini 3: the thoughtSignature captured with a call MUST be
+                # echoed on replay — at the PART level (sibling of functionCall).
+                # Inside the functionCall object it is rejected as unknown field.
+                part: dict[str, Any] = {"functionCall": {"name": function.get("name") or "", "args": args}}
+                signature = function.get("thought_signature")
+                if signature:
+                    part["thoughtSignature"] = signature
+                parts.append(part)
             if parts:
                 payload["contents"].append({"role": "model", "parts": parts})
         elif role == "tool":
@@ -231,6 +240,7 @@ def parse_gemini_response(payload: dict[str, Any]) -> LLMResponse:
                     id=f"call_{len(calls)}",
                     name=call.get("name") or "",
                     arguments=args if isinstance(args, dict) else {},
+                    thought_signature=part.get("thoughtSignature"),
                 )
             )
     return LLMResponse(
@@ -241,14 +251,28 @@ def parse_gemini_response(payload: dict[str, Any]) -> LLMResponse:
 
 
 class GeminiProvider(LLMProvider):
-    """Google Gemini API — the free plan is enough for this demo."""
+    """Google Gemini API — the free plan is enough for this demo.
+
+    Free-tier reality handled here:
+    - transient 429/500/503 "high demand" responses are retried on the primary
+      model, then **failed over** to the lite alias (a separate capacity pool,
+      called WITHOUT thinkingConfig — lite models reject it);
+    - transport errors (timeouts, connection resets) are retried the same way;
+    - non-retryable client errors (400/404 — e.g. sunset model names) surface
+      immediately with the API's message.
+    """
+
+    RETRYABLE_STATUS = {429, 500, 503}
+    RETRY_DELAY_S = 1.5
+    ATTEMPTS_PER_MODEL = 2
+    FALLBACK_MODEL = "gemini-flash-lite-latest"
 
     def __init__(
         self,
         api_key: str,
         base_url: str,
         model: str,
-        timeout_s: float = 30.0,
+        timeout_s: float = 20.0,  # short per-attempt: fail over to lite quickly on hangs
         thinking_budget: int | None = 0,
     ):
         if not api_key:
@@ -265,14 +289,39 @@ class GeminiProvider(LLMProvider):
         )
 
     async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
-        payload = build_gemini_payload(messages, tools, thinking_budget=self._thinking_budget)
-        try:
-            resp = await self._client.post(f"/models/{self._model}:generateContent", json=payload)
-        except httpx.HTTPError as exc:
-            raise LLMError(f"Gemini request failed: {exc}") from exc
-        if resp.status_code != 200:
-            raise LLMError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
-        return parse_gemini_response(resp.json())
+        plans: list[tuple[str, int | None]] = [(self._model, self._thinking_budget)]
+        fallback = self.FALLBACK_MODEL if "lite" not in self._model else self._model
+        if fallback != self._model:
+            plans.append((fallback, None))  # lite: no thinkingConfig
+
+        last_error = "unknown"
+        for model, budget in plans:
+            payload = build_gemini_payload(messages, tools, thinking_budget=budget)
+            for attempt in range(self.ATTEMPTS_PER_MODEL):
+                try:
+                    resp = await self._client.post(f"/models/{model}:generateContent", json=payload)
+                except httpx.HTTPError as exc:
+                    last_error = f"{model}: {type(exc).__name__}"
+                    log.warning("Gemini %s transport error: %s", model, exc)
+                    await asyncio.sleep(self.RETRY_DELAY_S)
+                    continue
+                if resp.status_code == 200:
+                    return parse_gemini_response(resp.json())
+                if resp.status_code in self.RETRYABLE_STATUS:
+                    last_error = f"{model}: HTTP {resp.status_code}"
+                    log.warning(
+                        "Gemini HTTP %d on %s (attempt %d/%d)",
+                        resp.status_code, model, attempt + 1, self.ATTEMPTS_PER_MODEL,
+                    )
+                    await asyncio.sleep(self.RETRY_DELAY_S)
+                    continue
+                # Non-retryable client error (400/404). Spurious 400s have been
+                # observed on the free tier under load — try the next plan and
+                # keep the body for the final error message.
+                last_error = f"{model}: HTTP {resp.status_code}: {resp.text[:200]}"
+                log.warning("Gemini HTTP %d on %s — moving to next plan", resp.status_code, model)
+                break
+        raise LLMError(f"Gemini unavailable after retries ({last_error}) — please try again in a moment")
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -289,7 +338,7 @@ class UnconfiguredLLMProvider(LLMProvider):
     async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
         return LLMResponse(
             content=(
-                "⚠️ The AI engine isn't configured yet on this server "
+                "The AI engine isn't configured yet on this server "
                 "(GEMINI_API_KEY is missing).\n\n"
                 "Fix: create a free key at https://aistudio.google.com/apikey, put it in "
                 ".env, then restart the stack (`make up`). Everything else — fleet "
