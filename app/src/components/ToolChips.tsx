@@ -3,17 +3,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '../theme';
 import type { ToolTraceItem } from '../types';
 
-const ICONS: Record<string, string> = { fleet: '🔍', booking: '📝' };
-
 function ToolChip({ item }: { item: ToolTraceItem }) {
-  const icon = ICONS[item.server] ?? '🛠';
   return (
     <View style={[styles.chip, !item.ok && styles.chipError]}>
-      <Text style={styles.chipText} numberOfLines={1}>
-        {icon} {item.server}.{item.tool}
+      <View style={[styles.dot, !item.ok && styles.dotError]} />
+      <Text style={styles.name} numberOfLines={1}>
+        {item.server}.{item.tool}
       </Text>
       <Text style={[styles.duration, !item.ok && styles.durationError]}>
-        {item.ok ? `${item.duration_ms}ms` : 'failed'}
+        {item.ok ? `${item.duration_ms} ms` : 'failed'}
       </Text>
     </View>
   );
@@ -38,7 +36,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    backgroundColor: 'rgba(52, 211, 153, 0.10)',
     borderColor: 'rgba(52, 211, 153, 0.35)',
     borderWidth: 1,
     borderRadius: 999,
@@ -47,10 +45,12 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   chipError: {
-    backgroundColor: 'rgba(248, 113, 113, 0.12)',
+    backgroundColor: 'rgba(248, 113, 113, 0.10)',
     borderColor: 'rgba(248, 113, 113, 0.4)',
   },
-  chipText: { color: theme.textDim, fontSize: 11 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.ok },
+  dotError: { backgroundColor: theme.danger },
+  name: { color: theme.textDim, fontSize: 11 },
   duration: { color: theme.ok, fontSize: 11, fontWeight: '600' },
   durationError: { color: theme.danger },
 });

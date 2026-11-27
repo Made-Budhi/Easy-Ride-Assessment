@@ -9,18 +9,21 @@ import type { BookingInfo } from '../types';
 export default function BookingCard({ booking, highlight }: { booking: BookingInfo; highlight: boolean }) {
   const carLabel =
     booking.car_label ?? [booking.car?.make, booking.car?.model].filter(Boolean).join(' ') ?? 'Car';
-  const emoji = booking.car?.image_emoji ?? booking.image_emoji ?? '🚗';
   const cancelled = booking.status === 'cancelled';
 
   return (
     <View style={[styles.card, highlight && !cancelled && styles.highlight]}>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>{cancelled ? '❌ Booking cancelled' : '✅ Booking confirmed'}</Text>
-        <Text style={styles.emoji}>{emoji}</Text>
+        <Text style={[styles.header, cancelled && styles.headerCancelled]}>
+          {cancelled ? 'Booking cancelled' : 'Booking confirmed'}
+        </Text>
+        <Text style={[styles.statusTag, cancelled ? styles.tagCancelled : styles.tagConfirmed]}>
+          {booking.status.toUpperCase()}
+        </Text>
       </View>
 
       <View style={styles.codeBox}>
-        <Text style={styles.codeLabel}>YOUR CODE — screenshot this</Text>
+        <Text style={styles.codeLabel}>YOUR CODE — SCREENSHOT THIS</Text>
         <Text style={styles.code}>{booking.booking_code}</Text>
       </View>
 
@@ -45,7 +48,9 @@ export default function BookingCard({ booking, highlight }: { booking: BookingIn
           ))}
           <View style={[styles.quoteLine, styles.totalLine]}>
             <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalAmount}>{formatIDR(booking.quote.total_idr ?? booking.total_idr ?? 0)}</Text>
+            <Text style={styles.totalAmount}>
+              {formatIDR(booking.quote.total_idr ?? booking.total_idr ?? 0)}
+            </Text>
           </View>
         </View>
       ) : booking.total_idr ? (
@@ -77,9 +82,25 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   highlight: { borderColor: theme.accent, borderWidth: 1.5 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
   header: { color: theme.text, fontSize: 14, fontWeight: '700' },
-  emoji: { fontSize: 20 },
+  headerCancelled: { color: theme.textDim },
+  statusTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
+  tagConfirmed: { color: theme.ok, backgroundColor: 'rgba(52, 211, 153, 0.12)' },
+  tagCancelled: { color: theme.danger, backgroundColor: 'rgba(248, 113, 113, 0.12)' },
   codeBox: {
     backgroundColor: theme.accent,
     borderRadius: 12,

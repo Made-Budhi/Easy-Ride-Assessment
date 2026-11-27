@@ -24,7 +24,7 @@ const WELCOME: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
   content:
-    "👋 Hello! I'm EasyChat, your Easy Rent Bali concierge.\n\n" +
+    "Hello! I'm EasyChat, your Easy Rent Bali concierge.\n\n" +
     "Tell me when you need a car and I'll take care of the rest — " +
     'search, quotes and booking all happen right here in the chat. ' +
     'No account, no forms: you only get a booking code to keep.',
@@ -93,7 +93,7 @@ export default function ChatScreen() {
             id: nextId(),
             role: 'assistant',
             content:
-              "😔 Sorry — I couldn't reach the booking server.\n\n" +
+              "Sorry — I couldn't reach the booking server.\n\n" +
               `${err instanceof Error ? err.message : 'Unknown error'}\n\n` +
               'Make sure the stack is running (docker compose up) and that the app ' +
               'points at it (EXPO_PUBLIC_API_URL).',
@@ -130,11 +130,11 @@ export default function ChatScreen() {
     >
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.title}>🚗 EasyChat</Text>
+          <Text style={styles.title}>EasyChat</Text>
           <Text style={styles.subtitle}>Easy Rent Bali · search & book in chat</Text>
         </View>
         <Pressable onPress={onReset} hitSlop={8} style={({ pressed }) => [styles.reset, pressed && { opacity: 0.7 }]}>
-          <Text style={styles.resetText}>✨ New chat</Text>
+          <Text style={styles.resetText}>New chat</Text>
         </Pressable>
       </View>
 
@@ -166,7 +166,7 @@ export default function ChatScreen() {
           onPress={() => void send(input)}
           disabled={!input.trim() || loading}
         >
-          <Text style={styles.sendText}>➤</Text>
+          <Text style={styles.sendText}>Send</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -223,13 +223,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   send: {
-    width: 42,
     height: 42,
     borderRadius: 21,
     backgroundColor: theme.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 18,
   },
   sendDisabled: { opacity: 0.4 },
-  sendText: { color: theme.accentText, fontSize: 18, fontWeight: '900' },
+  sendText: { color: theme.accentText, fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
 });
