@@ -79,7 +79,7 @@ services:
       MCP_FLEET_URL: ${MCP_FLEET_URL:-http://mcp-fleet:8001/mcp}
       MCP_BOOKING_URL: ${MCP_BOOKING_URL:-http://mcp-booking:8002/mcp}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
       GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
       GEMINI_THINKING_BUDGET: ${GEMINI_THINKING_BUDGET:-0}
     ports:
