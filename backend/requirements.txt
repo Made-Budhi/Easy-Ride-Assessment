@@ -1,0 +1,8 @@
+# Runtime dependencies — shared by the FastAPI service and both MCP servers
+# (one image, three entrypoints; see backend/Dockerfile).
+fastmcp>=2.10,<3        # MCP servers + MCP client (Streamable HTTP transport)
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+httpx>=0.27             # OpenRouter (OpenAI-compatible) HTTP calls
+asyncpg>=0.29
+pydantic>=2.7,<3
