@@ -1,0 +1,8 @@
+# Normalize line endings; shell scripts must stay LF (mounted into Linux containers)
+* text=auto
+*.sh text eol=lf
+*.sql text
+*.py text
+*.md text
+*.yml text
+*.json text
