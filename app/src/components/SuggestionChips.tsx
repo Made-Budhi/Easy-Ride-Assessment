@@ -27,7 +27,7 @@ export default function SuggestionChips({ onPick }: { onPick: (text: string) => 
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10, gap: 8 },
+  row: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 2, gap: 8 },
   chip: {
     backgroundColor: theme.surfaceAlt,
     borderColor: theme.border,

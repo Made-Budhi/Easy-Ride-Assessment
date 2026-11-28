@@ -1,5 +1,6 @@
 /** EasyChat main screen: message list, MCP tool chips, cards, composer. */
 
+import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 
 import { loadHistory, resetSession, sendChat } from './api';
+import { API_BASE_URL } from './config';
 import MessageBubble from './components/MessageBubble';
 import SuggestionChips from './components/SuggestionChips';
 import TypingIndicator from './components/TypingIndicator';
@@ -87,16 +89,18 @@ export default function ChatScreen() {
           },
         ]);
       } catch (err) {
+        // full details for the developer console only — the guest sees plain language
+        console.warn('chat request failed:', err);
         setMessages((prev) => [
           ...prev,
           {
             id: nextId(),
             role: 'assistant',
             content:
-              "Sorry — I couldn't reach the booking server.\n\n" +
-              `${err instanceof Error ? err.message : 'Unknown error'}\n\n` +
-              'Make sure the stack is running (docker compose up) and that the app ' +
-              'points at it (EXPO_PUBLIC_API_URL).',
+              "Sorry, I couldn't reach the booking server just now. Please try again.\n\n" +
+              `If it keeps failing, this app is looking for the server at ${API_BASE_URL}. ` +
+              'Ask the front desk (or developer) to make sure the EasyChat backend is ' +
+              'running and reachable from this device.',
             tool_trace: [],
             cards: [],
           },
@@ -169,7 +173,7 @@ export default function ChatScreen() {
           onPress={() => void send(input)}
           disabled={!input.trim() || loading}
         >
-          <Text style={styles.sendText}>Send</Text>
+          <Ionicons name="send" size={20} color={theme.accentText} />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -215,24 +219,23 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     maxHeight: 110,
-    minHeight: 42,
+    minHeight: 44,
     backgroundColor: theme.surfaceAlt,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     color: theme.text,
     fontSize: 15,
   },
   send: {
-    height: 42,
-    borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: theme.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
   },
   sendDisabled: { opacity: 0.4 },
-  sendText: { color: theme.accentText, fontSize: 14, fontWeight: '700' },
 });
