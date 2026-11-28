@@ -145,6 +145,7 @@ export default function ChatScreen() {
 
       <FlatList
         ref={listRef}
+        style={styles.list} // flex:1 — fills the space so quick prompts hug the composer
         data={messages.length > 0 ? messages : [WELCOME]}
         keyExtractor={(m) => m.id}
         renderItem={({ item }) => <MessageBubble message={item} />}
@@ -163,7 +164,9 @@ export default function ChatScreen() {
           onChangeText={setInput}
           placeholder="Try: 7-seater in December with a driver…"
           placeholderTextColor={theme.textDim}
-          multiline
+          // web: single-line <input> — exact 44px height (no auto-grow) and
+          // native Enter-to-send; native: multiline + submitBehavior
+          multiline={Platform.OS !== 'web'}
           editable={!loading}
           submitBehavior="submit"
           onSubmitEditing={() => void send(input)}
@@ -204,6 +207,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   resetText: { color: theme.accent, fontSize: 12, fontWeight: '700' },
+  list: { flex: 1 }, // fills the space so the quick prompts hug the composer
   listContent: { paddingBottom: 16, paddingTop: 8 },
   inputRow: {
     flexDirection: 'row',
@@ -225,10 +229,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 22,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    // intrinsic content kept below minHeight (20 + 2×8 + 2 = 38 < 44) so the
+    // container is exactly 44px — same as the send button — with text
+    // vertically centered (Android font padding otherwise inflates it)
+    paddingVertical: 8,
+    lineHeight: 20,
+    textAlignVertical: 'center',
     color: theme.text,
     fontSize: 15,
-    lineHeight: 20, // 20 + 2×11 padding + 2 border = 44 → exactly matches the send button
   },
   send: {
     width: 44,

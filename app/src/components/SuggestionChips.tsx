@@ -12,7 +12,14 @@ const SUGGESTIONS = [
 /** Cold-start quick prompts (PRD §7.1). */
 export default function SuggestionChips({ onPick }: { onPick: (text: string) => void }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.row}
+      // RN-web ScrollViews default to flexGrow:1 and would grab the leftover
+      // space, floating the chips mid-screen; pin to content height instead
+      style={styles.scroll}
+    >
       {SUGGESTIONS.map((text) => (
         <Pressable
           key={text}
@@ -27,6 +34,7 @@ export default function SuggestionChips({ onPick }: { onPick: (text: string) => 
 }
 
 const styles = StyleSheet.create({
+  scroll: { flexGrow: 0 },
   row: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 2, gap: 8 },
   chip: {
     backgroundColor: theme.surfaceAlt,
