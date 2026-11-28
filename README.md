@@ -57,6 +57,20 @@ cd app && npx expo start      # scan the QR with Expo Go (or press w for web)
 - The chat works even without a key: it replies with setup instructions (`/health` shows
   `llm_configured: false`) — everything except the LLM leg runs.
 
+**On a physical phone (Expo Go):** the app must know the backend's LAN address — the
+emulator alias `10.0.2.2` does not work there. Create `app/.env`:
+
+```
+EXPO_PUBLIC_API_URL=http://<your-PC-LAN-IP>:8000    # ipconfig → IPv4 of your Wi-Fi adapter
+```
+
+Restart `npx expo start -c` and rescan the QR. If the phone still can't connect, allow
+inbound port 8000 in Windows Firewall (run once, elevated):
+
+```
+netsh advfirewall firewall add rule name="EasyChat API 8000" dir=in action=allow protocol=TCP localport=8000
+```
+
 > **Port note:** if a local PostgreSQL already occupies 5432, set `POSTGRES_HOST_PORT=5433`
 > in `.env` (the stack's internal networking is unaffected).
 

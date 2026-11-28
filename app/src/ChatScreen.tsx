@@ -228,6 +228,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     color: theme.text,
     fontSize: 15,
+    lineHeight: 20, // 20 + 2×11 padding + 2 border = 44 → exactly matches the send button
   },
   send: {
     width: 44,
