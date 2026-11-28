@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: theme.botBubble,
+    backgroundColor: theme.bubbleBot,
     borderColor: theme.border,
     borderWidth: 1,
     paddingHorizontal: 14,

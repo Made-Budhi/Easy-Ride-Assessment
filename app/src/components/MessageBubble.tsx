@@ -49,9 +49,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  bubbleUser: { backgroundColor: theme.userBubble, borderBottomRightRadius: 4 },
+  bubbleUser: { backgroundColor: theme.bubbleUser, borderBottomRightRadius: 4 },
   bubbleBot: {
-    backgroundColor: theme.botBubble,
+    backgroundColor: theme.bubbleBot,
     borderColor: theme.border,
     borderWidth: 1,
     borderBottomLeftRadius: 4,

@@ -1,20 +1,24 @@
-/** Design tokens: dark tropical theme for Easy Rent Bali. */
+/**
+ * Design tokens — neutral, conventional light theme ("boring on purpose").
+ * Standard chat-app patterns: white canvas, gray bubbles, one restrained blue.
+ */
 
 export const theme = {
-  bg: '#0B1220',
-  surface: '#121D31',
-  surfaceAlt: '#18273F',
-  border: '#263752',
-  userBubble: '#2563EB',
-  botBubble: '#121D31',
-  text: '#EAF0F9',
-  textDim: '#8FA1BD',
-  accent: '#F59E0B',
-  accentText: '#201503',
-  ok: '#34D399',
-  danger: '#F87171',
+  bg: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceAlt: '#F8F9FA',
+  bubbleBot: '#F1F3F5',
+  bubbleUser: '#1971C2',
+  border: '#E9ECEF',
+  text: '#212529',
+  textDim: '#868E96',
+  textStrong: '#495057',
+  accent: '#1971C2',
+  accentText: '#FFFFFF',
+  ok: '#2F9E44',
+  danger: '#E03131',
   white: '#FFFFFF',
-  radius: 16,
+  radius: 10,
   spacing: 12,
 } as const;
 

@@ -116,6 +116,11 @@ cancel persisted (`cancelled`).
 - **Test double honesty**: the first `FakeGateway` didn't mirror the real gateway's
   `session_id` injection, so the injection test failed meaningfully; the fake now imports
   the same `INJECTED_ARGS` map as production code (single source of truth).
+- **Candidate UX steering (v1.1.1)**: drop emoji everywhere (UI + system prompt), switch
+  to a deliberately neutral light theme (white canvas, gray bubbles, one conventional
+  blue), balanced quick-prompt chips (fixed 36 px height, centered text, calmer spacing),
+  and proper keyboard avoidance on mobile (`KeyboardAvoidingView` `height` behavior on
+  Android + explicit `softwareKeyboardLayoutMode: resize`; `padding` on iOS).
 
 ## Raw logs
 `ai_session_logs/README.md` explains how to obtain the full verifiable transcripts of the

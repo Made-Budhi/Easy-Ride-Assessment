@@ -27,15 +27,16 @@ export default function SuggestionChips({ onPick }: { onPick: (text: string) => 
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  row: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10, gap: 8 },
   chip: {
     backgroundColor: theme.surfaceAlt,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 8,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    height: 36,
+    justifyContent: 'center',
   },
   pressed: { opacity: 0.7, backgroundColor: theme.border },
-  text: { color: theme.text, fontSize: 13 },
+  text: { color: theme.text, fontSize: 13, lineHeight: 18 },
 });

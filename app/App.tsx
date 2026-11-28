@@ -8,7 +8,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <ChatScreen />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -18,6 +18,6 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0B1220', // match ChatScreen behind safe areas
+    backgroundColor: '#FFFFFF', // match ChatScreen behind safe areas
   },
 });

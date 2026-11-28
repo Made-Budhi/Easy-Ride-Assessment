@@ -126,7 +126,8 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
     >
       <View style={styles.header}>
         <View style={styles.headerText}>
@@ -160,6 +161,8 @@ export default function ChatScreen() {
           placeholderTextColor={theme.textDim}
           multiline
           editable={!loading}
+          submitBehavior="submit"
+          onSubmitEditing={() => void send(input)}
         />
         <Pressable
           style={[styles.send, (!input.trim() || loading) && styles.sendDisabled]}
@@ -197,7 +200,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   resetText: { color: theme.accent, fontSize: 12, fontWeight: '700' },
-  listContent: { paddingBottom: 12, paddingTop: 8 },
+  listContent: { paddingBottom: 16, paddingTop: 8 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -216,20 +219,20 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surfaceAlt,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 14,
+    borderRadius: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     color: theme.text,
     fontSize: 15,
   },
   send: {
     height: 42,
-    borderRadius: 21,
+    borderRadius: 10,
     backgroundColor: theme.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
   sendDisabled: { opacity: 0.4 },
-  sendText: { color: theme.accentText, fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
+  sendText: { color: theme.accentText, fontSize: 14, fontWeight: '700' },
 });
