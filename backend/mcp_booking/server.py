@@ -24,6 +24,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 from common.log import setup_logging
+from common.mcplog import SERVER_LABELS, ToolCallLoggingMiddleware
 from mcp_booking import repo
 from mcp_booking.repo import BookingError
 
@@ -39,6 +40,8 @@ mcp = FastMCP(
         "Bookings are anonymous — never ask for names, emails or phone numbers."
     ),
 )
+# server-side ▶/◀ line for every tool call (complements the host gateway's)
+mcp.add_middleware(ToolCallLoggingMiddleware(SERVER_LABELS["booking"], log))
 
 
 def _error(error_type: str, message: str) -> dict:
@@ -143,7 +146,11 @@ async def get_session_bookings(
 def main() -> None:
     setup_logging(os.getenv("LOG_LEVEL", "INFO"))
     port = int(os.getenv("MCP_BOOKING_PORT", "8002"))
-    log.info("MCP B (Booking) starting on :%s/mcp", port)
+    log.info(
+        "MCP B (Booking) starting on :%s/mcp · db role=booking_rw (write) · "
+        "tools: create_booking, get_booking, cancel_booking, get_session_bookings",
+        port,
+    )
     mcp.run(transport="http", host="0.0.0.0", port=port)
 
 

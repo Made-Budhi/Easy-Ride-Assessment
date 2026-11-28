@@ -137,6 +137,26 @@ Design guarantees:
 | `POST /api/v1/session/{id}/reset` | fresh anonymous session |
 | `GET /health` | DB + MCP A + MCP B + LLM-configured report |
 
+## Observability (logging)
+
+Every backend hop narrates itself at INFO — watch it live with `make logs` (all three
+containers side by side). MCP calls read like sentences, intent **and** output:
+
+```
+api.mcp     | ▶ fleet__search_available_cars → MCP A (Fleet Catalog) · searching available cars 2026-12-22 → 2026-12-23 (2 days) · session=…
+api.mcp     | ◀ fleet__search_available_cars ← MCP A (Fleet Catalog) · OK · 66 ms · 2 day(s) · 3 car(s) available: 🚐 Toyota Avanza 2022 @ IDR 350,000/day (est. 700,000); …
+mcp_fleet   | ▶ MCP A (Fleet Catalog) · searching available cars 2026-12-22 → 2026-12-23 (2 days) · args=…   ← server side
+api.agent   | agent turn done · session=… · 2 LLM round(s) · 1 MCP call(s) (1 ok, 0 failed, 66 ms inside MCP) · reply=214 chars · 812 ms total
+```
+
+- **Markers**: `▶` call sent, `◀` result received, `✖` failure — color-highlighted on a TTY.
+- **Correlation**: every line of one HTTP request shares a `req=ab12cd34` suffix.
+- **Levels**: INFO tells the whole story (LLM rounds with model/latency/finish reason,
+  each MCP call + summarized output, HTTP requests, health); `LOG_LEVEL=DEBUG` (.env)
+  adds raw MCP payloads, DB persistence traces and per-request health pings.
+- The MCP trace is also persisted per chat message (`app.chat_messages.tool_trace`)
+  and shown as status chips in the app.
+
 ## Configuration
 
 All config lives in `.env` (see `.env.example`): `GEMINI_API_KEY` (required for chat —

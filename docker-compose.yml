@@ -47,6 +47,7 @@ services:
     environment:
       DATABASE_URL_CATALOG: postgresql://catalog_ro:${CATALOG_RO_PASSWORD:-catalog_ro_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
       MCP_FLEET_PORT: "8001"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "8001:8001"
     depends_on:
@@ -62,6 +63,7 @@ services:
     environment:
       DATABASE_URL_BOOKING: postgresql://booking_rw:${BOOKING_RW_PASSWORD:-booking_rw_pw}@postgres:5432/${POSTGRES_DB:-easyrent}
       MCP_BOOKING_PORT: "8002"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "8002:8002"
     depends_on:
@@ -82,6 +84,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
       GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
       GEMINI_THINKING_BUDGET: ${GEMINI_THINKING_BUDGET:-0}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
     depends_on:

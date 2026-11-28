@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
@@ -294,24 +295,44 @@ class GeminiProvider(LLMProvider):
         if fallback != self._model:
             plans.append((fallback, None))  # lite: no thinkingConfig
 
+        prompt_chars = sum(len(str(message.get("content") or "")) for message in messages)
         last_error = "unknown"
-        for model, budget in plans:
+        for plan_no, (model, budget) in enumerate(plans):
             payload = build_gemini_payload(messages, tools, thinking_budget=budget)
             for attempt in range(self.ATTEMPTS_PER_MODEL):
+                log.info(
+                    "LLM request → %s (plan %d/%d, attempt %d/%d) · %d message(s) · %d tool declaration(s) · "
+                    "prompt≈%d chars · thinking_budget=%s",
+                    model, plan_no + 1, len(plans), attempt + 1, self.ATTEMPTS_PER_MODEL,
+                    len(messages), len(tools), prompt_chars,
+                    "model default" if budget is None else budget,
+                )
+                started = time.perf_counter()
                 try:
                     resp = await self._client.post(f"/models/{model}:generateContent", json=payload)
                 except httpx.HTTPError as exc:
                     last_error = f"{model}: {type(exc).__name__}"
-                    log.warning("Gemini %s transport error: %s", model, exc)
+                    log.warning(
+                        "✖ Gemini %s transport error after %d ms · %s: %s",
+                        model, _ms(started), type(exc).__name__, exc,
+                    )
                     await asyncio.sleep(self.RETRY_DELAY_S)
                     continue
                 if resp.status_code == 200:
-                    return parse_gemini_response(resp.json())
+                    response = parse_gemini_response(resp.json())
+                    log.info(
+                        "◀ LLM response ← %s · OK · %d ms · finish_reason=%s · %d tool call(s)%s · text=%d chars",
+                        model, _ms(started), response.finish_reason, len(response.tool_calls),
+                        f" [{', '.join(call.name for call in response.tool_calls)}]" if response.tool_calls else "",
+                        len(response.content or ""),
+                    )
+                    return response
                 if resp.status_code in self.RETRYABLE_STATUS:
                     last_error = f"{model}: HTTP {resp.status_code}"
                     log.warning(
-                        "Gemini HTTP %d on %s (attempt %d/%d)",
-                        resp.status_code, model, attempt + 1, self.ATTEMPTS_PER_MODEL,
+                        "✖ Gemini HTTP %d on %s after %d ms (attempt %d/%d) — retrying in %.1f s",
+                        resp.status_code, model, _ms(started), attempt + 1, self.ATTEMPTS_PER_MODEL,
+                        self.RETRY_DELAY_S,
                     )
                     await asyncio.sleep(self.RETRY_DELAY_S)
                     continue
@@ -319,8 +340,12 @@ class GeminiProvider(LLMProvider):
                 # observed on the free tier under load — try the next plan and
                 # keep the body for the final error message.
                 last_error = f"{model}: HTTP {resp.status_code}: {resp.text[:200]}"
-                log.warning("Gemini HTTP %d on %s — moving to next plan", resp.status_code, model)
+                log.warning(
+                    "✖ Gemini HTTP %d on %s after %d ms — not retryable, moving to next plan · body: %s",
+                    resp.status_code, model, _ms(started), resp.text[:200],
+                )
                 break
+        log.error("✖ Gemini unavailable after all retries · last error: %s", last_error)
         raise LLMError(f"Gemini unavailable after retries ({last_error}) — please try again in a moment")
 
     async def aclose(self) -> None:
@@ -336,6 +361,7 @@ class UnconfiguredLLMProvider(LLMProvider):
     """
 
     async def complete(self, messages: list[dict], tools: list[dict]) -> LLMResponse:
+        log.warning("chat requested but GEMINI_API_KEY is missing — replying with setup instructions")
         return LLMResponse(
             content=(
                 "The AI engine isn't configured yet on this server "
@@ -347,3 +373,7 @@ class UnconfiguredLLMProvider(LLMProvider):
             tool_calls=[],
             finish_reason="unconfigured",
         )
+
+
+def _ms(started: float) -> int:
+    return max(1, round((time.perf_counter() - started) * 1000))

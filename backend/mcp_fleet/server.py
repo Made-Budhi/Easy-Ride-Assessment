@@ -22,6 +22,7 @@ from pydantic import Field
 
 from common import dates
 from common.log import setup_logging
+from common.mcplog import SERVER_LABELS, ToolCallLoggingMiddleware
 from mcp_fleet import repo
 
 log = logging.getLogger("mcp_fleet")
@@ -35,6 +36,8 @@ mcp = FastMCP(
         "return — never invent cars, rates or availability."
     ),
 )
+# server-side ▶/◀ line for every tool call (complements the host gateway's)
+mcp.add_middleware(ToolCallLoggingMiddleware(SERVER_LABELS["fleet"], log))
 
 
 def _error(error_type: str, message: str) -> dict:
@@ -121,7 +124,11 @@ async def get_pickup_locations() -> dict:
 def main() -> None:
     setup_logging(os.getenv("LOG_LEVEL", "INFO"))
     port = int(os.getenv("MCP_FLEET_PORT", "8001"))
-    log.info("MCP A (Fleet Catalog) starting on :%s/mcp", port)
+    log.info(
+        "MCP A (Fleet Catalog) starting on :%s/mcp · db role=catalog_ro (read-only) · "
+        "tools: search_available_cars, get_car_details, get_extras_catalog, get_pickup_locations",
+        port,
+    )
     mcp.run(transport="http", host="0.0.0.0", port=port)
 
 

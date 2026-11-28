@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -27,6 +28,12 @@ from api.mcp_gateway import MCPGateway
 log = logging.getLogger("api.agent")
 
 MAX_TOOL_RESULT_CHARS = 8000  # keep the LLM context lean
+_MSG_PREVIEW_CHARS = 160
+
+
+def _preview(text: str | None) -> str:
+    text = (text or "").strip().replace("\n", " ")
+    return text if len(text) <= _MSG_PREVIEW_CHARS else text[: _MSG_PREVIEW_CHARS - 1] + "…"
 
 
 @dataclass
@@ -34,6 +41,8 @@ class TurnResult:
     reply: str
     trace: list[dict[str, Any]] = field(default_factory=list)
     cards: list[dict[str, Any]] = field(default_factory=list)
+    llm_rounds: int = 0
+    duration_ms: int = 0
 
 
 class ChatAgent:
@@ -49,6 +58,7 @@ class ChatAgent:
         history: list[dict[str, str]],
         user_message: str,
     ) -> TurnResult:
+        started = time.perf_counter()
         messages: list[dict[str, Any]] = [{"role": "system", "content": self._system_prompt}]
         messages += [{"role": msg["role"], "content": msg["content"]} for msg in history]
         messages.append({"role": "user", "content": user_message})
@@ -57,15 +67,21 @@ class ChatAgent:
         cards: list[dict[str, Any]] = []
         tools = await self._gateway.tool_definitions()
         reply: str | None = None
+        rounds = 0
+        log.info(
+            "agent turn start · session=%s · msg=%r · history=%d message(s) · %d tool(s) available",
+            session_id, _preview(user_message), len(history), len(tools),
+        )
 
-        for _ in range(self._max_rounds):
+        for round_no in range(1, self._max_rounds + 1):
+            rounds = round_no
             try:
                 response = await self._llm.complete(messages, tools)
             except LLMError as exc:
                 if trace or cards:
                     # work already done this turn (e.g. the fleet search) — return it
                     # with the trace instead of discarding the user-visible evidence
-                    log.warning("LLM failed mid-turn (%s); returning partial result", exc)
+                    log.warning("LLM failed mid-turn after %d round(s) (%s) — returning partial result", round_no, exc)
                     reply = (
                         "I gathered some results but lost the connection while finishing "
                         "up — please try that last step again."
@@ -75,7 +91,19 @@ class ChatAgent:
 
             if not response.tool_calls:
                 reply = (response.content or "").strip()
+                log.info(
+                    "LLM round %d/%d · final reply · finish_reason=%s · %d chars",
+                    round_no, self._max_rounds, response.finish_reason, len(reply),
+                )
                 break
+
+            log.info(
+                "LLM round %d/%d · requesting %d tool call(s): %s",
+                round_no, self._max_rounds, len(response.tool_calls),
+                ", ".join(
+                    f"{c.name}({', '.join(c.arguments.keys()) or 'no args'})" for c in response.tool_calls
+                ),
+            )
 
             messages.append(
                 {
@@ -108,6 +136,14 @@ class ChatAgent:
                     }
                 )
                 cards.extend(derive_cards(call.name, result.payload))
+                raw_length = len(json.dumps(result.payload))
+                tool_content = json.dumps(result.payload)[:MAX_TOOL_RESULT_CHARS]
+                log.debug(
+                    "tool result fed back to LLM · %s · %d chars%s · %d card(s) derived so far",
+                    call.name, len(tool_content),
+                    " (truncated)" if raw_length > MAX_TOOL_RESULT_CHARS else "",
+                    len(cards),
+                )
                 messages.append(
                     {
                         "role": "tool",
@@ -115,16 +151,30 @@ class ChatAgent:
                         # Gemini matches functionResponses BY NAME (no ids) — the
                         # provider reads this field; OpenAI-style consumers ignore it
                         "name": call.name,
-                        "content": json.dumps(result.payload)[:MAX_TOOL_RESULT_CHARS],
+                        "content": tool_content,
                     }
                 )
 
         if reply is None:  # round budget exhausted mid-tool-flow
-            log.warning("round budget exhausted for session %s", session_id)
+            log.warning("round budget exhausted (%d rounds) for session %s", self._max_rounds, session_id)
             reply = "Sorry — I couldn't complete that lookup in time. Could you rephrase or try again?"
         if not reply:
             reply = "Sorry, I couldn't generate a response. Please try again."
-        return TurnResult(reply=reply, trace=trace, cards=cards)
+        duration = _ms(started)
+        mcp_ok = sum(1 for t in trace if t["ok"])
+        mcp_ms = sum(t["duration_ms"] for t in trace)
+        log.info(
+            "agent turn done · session=%s · %d LLM round(s) · %d MCP call(s) "
+            "(%d ok, %d failed, %d ms inside MCP) · reply=%d chars · %d ms total",
+            session_id, rounds, len(trace), mcp_ok, len(trace) - mcp_ok, mcp_ms, len(reply), duration,
+        )
+        return TurnResult(
+            reply=reply, trace=trace, cards=cards, llm_rounds=rounds, duration_ms=duration
+        )
+
+
+def _ms(started: float) -> int:
+    return max(1, round((time.perf_counter() - started) * 1000))
 
 
 def derive_cards(prefixed_tool_name: str, payload: dict[str, Any]) -> list[dict[str, Any]]:

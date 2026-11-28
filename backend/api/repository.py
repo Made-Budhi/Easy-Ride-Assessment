@@ -38,6 +38,10 @@ class ChatRepository:
             if session_id is not None
             else await pool.fetchrow(_NEW_SESSION)
         )
+        log.debug(
+            "ensure_session · %s (client hint=%s)",
+            row["id"], session_id if session_id is not None else "none — minted fresh",
+        )
         return row["id"]
 
     async def add_message(
@@ -53,6 +57,10 @@ class ChatRepository:
         await pool.execute(
             "UPDATE app.chat_sessions SET last_active_at = now() WHERE id = $1", session_id
         )
+        log.debug(
+            "add_message · session=%s · role=%s · %d chars · %d tool trace(s) · %d card(s)",
+            session_id, role, len(content), len(tool_trace), len(cards),
+        )
 
     async def get_history(self, session_id: uuid.UUID, limit: int = 20) -> list[dict[str, Any]]:
         """Last ``limit`` messages in chronological order (role/content only)."""
@@ -63,6 +71,7 @@ class ChatRepository:
             session_id,
             limit,
         )
+        log.debug("get_history · session=%s · replaying %d message(s) to the LLM", session_id, len(rows))
         return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
 
     async def list_messages(self, session_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -72,6 +81,7 @@ class ChatRepository:
             "FROM app.chat_messages WHERE session_id = $1 ORDER BY created_at ASC",
             session_id,
         )
+        log.debug("list_messages · session=%s · returning %d message(s)", session_id, len(rows))
         return [dict(row) for row in rows]
 
     async def ping(self) -> bool:
