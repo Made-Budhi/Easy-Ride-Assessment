@@ -1,4 +1,4 @@
-# EasyChat — Easy Rent Bali AI Booking Chatbot 🚗🇮🇩
+# EasyChat — Easy Rent Bali AI Booking Chatbot
 
 A mobile-first AI chatbot for **Easy Rent Bali**, a car rental in Bali. Guests converse in
 natural language (English or Bahasa Indonesia) to **search rental cars** and **book one** —
@@ -10,6 +10,11 @@ Built for the **Easy Rent Bali Technical Assessment — Option A (Chatbot Expo +
 > The LLM never touches the database directly. Every read goes through **MCP A (Fleet
 > Catalog, read-only)** and every write through **MCP B (Booking, write)** — two MCP
 > servers built from scratch with **FastMCP**, orchestrated by a FastAPI **MCP host**.
+
+## Preview of the app
+
+<img width="1080" height="6165" alt="Screenshot_20261128_110331_Expo Go" src="https://github.com/user-attachments/assets/41703066-9a25-4aed-838c-29f7863c997e" />
+
 
 ## Architecture
 
